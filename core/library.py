@@ -19,6 +19,7 @@ from .titles import UNKNOWN_ARTIST, _key, clean_title, names_from_tags, primary_
 AUDIO_EXT = {".mp3", ".m4a", ".aac", ".opus", ".ogg", ".flac", ".wav"}
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".mov"}
 INCOMING_DIR_NAME = "_incoming"
+VIDEOS_FOLDER_NAME = "Vidéos"
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS tracks (
@@ -164,11 +165,13 @@ class Library:
 
     # --- Titres ---
 
-    def scan(self, root):
-        """Ajoute les fichiers audio/video du dossier, retire ceux qui n'existent plus."""
+    def scan(self, roots):
+        """Ajoute les fichiers audio/video des dossiers, retire ceux qui n'existent plus."""
         known = {r["path"]: r["id"] for r in self._all("SELECT id, path FROM tracks")}
         added = 0
-        if root and os.path.isdir(root):
+        for root in [roots] if isinstance(roots, str) else roots or []:
+            if not root or not os.path.isdir(root):
+                continue
             for dirpath, dirnames, filenames in os.walk(root):
                 dirnames[:] = [d for d in dirnames if d != INCOMING_DIR_NAME and not d.startswith(".")]
                 for filename in filenames:
@@ -232,6 +235,11 @@ class Library:
             ),
         )
         return self._one("SELECT id FROM tracks WHERE path = ?", (path,))["id"]
+
+    def move_path(self, old_path, new_path):
+        """Fichier deplace tel quel (changement de dossier de la bibliotheque)."""
+        self._exec("UPDATE tracks SET path = ? WHERE lower(path) = lower(?)",
+                   (os.path.normpath(os.path.abspath(new_path)), os.path.normpath(old_path)))
 
     def relocate_track(self, old_path, new_path, title, artist):
         """Fichier deplace/renomme : on garde la meme ligne (ecoutes, playlists, pochette)."""

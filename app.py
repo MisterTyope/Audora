@@ -59,7 +59,8 @@ from PIL import Image  # noqa: E402
 
 from core import search as youtube
 from core.downloads import DownloadManager
-from core.library import Library, _move_to_recycle_bin
+from core import relocate
+from core.library import VIDEOS_FOLDER_NAME, Library, _move_to_recycle_bin
 from core.loudness import LoudnessAnalyzer
 from core.lyrics import LyricsFinder, lyrics_for
 from core.mini import MiniPlayer
@@ -197,7 +198,7 @@ class Api:
         return {"tracks": self._app.library.list_tracks(), "playlists": self._app.library.list_playlists()}
 
     def rescan(self):
-        result = self._app.library.scan(self._app.config.get("library_folder"))
+        result = self._app.library.scan(self._app.config.library_roots())
         return {**result, **self.get_library()}
 
     def set_config(self, key, value):
@@ -206,14 +207,63 @@ class Api:
         self._app.config.set(key, value)
         return self._app.config.public()
 
-    def choose_library_folder(self):
+    def _current_folder(self, which):
+        return self._app.config.video_folder() if which == "videos" else self._app.config.get("library_folder")
+
+    def choose_move_destination(self, which):
+        """Choix du nouvel endroit, puis ce que le deplacement va faire (rien n'est deplace ici)."""
         dialog_type = getattr(getattr(webview, "FileDialog", None), "FOLDER", None) or webview.FOLDER_DIALOG
-        result = self._app.window.create_file_dialog(dialog_type, directory=self._app.config.get("library_folder"))
+        current = self._current_folder(which)
+        result = self._app.window.create_file_dialog(dialog_type, directory=os.path.dirname(current))
         if not result:
             return None
-        folder = result[0] if isinstance(result, (list, tuple)) else result
-        self._app.config.set("library_folder", folder)
-        return self.rescan() | {"config": self._app.config.public()}
+        dest = os.path.normpath(result[0] if isinstance(result, (list, tuple)) else result)
+        if os.path.isdir(dest) and os.listdir(dest) and os.path.basename(dest) != os.path.basename(current):
+            # Dossier choisi deja rempli (ex. "D:\") : on y cree un dossier du meme nom que l'actuel.
+            dest = os.path.join(dest, os.path.basename(current))
+        skip = self._app.config.get("video_folder") if which == "music" else None  # videos a part : elles restent
+        info = relocate.preview(current, dest, skip=[skip])
+        return {**info, "which": which, "src": current, "dest": dest}
+
+    def move_folder(self, which, dest):
+        """Deplace tout le dossier (en arriere-plan, avancement par l'evenement "folder_move")."""
+        app = self._app
+        if app.downloads.busy():
+            raise ValueError("Un téléchargement est en cours : attends qu'il se termine, puis recommence.")
+        if not app.folder_move_lock.acquire(blocking=False):
+            raise ValueError("Un déplacement est déjà en cours.")
+        src = self._current_folder(which)
+        skip = app.config.get("video_folder") if which == "music" else None
+        info = relocate.preview(src, dest, skip=[skip])
+        if info["error"]:
+            app.folder_move_lock.release()
+            raise ValueError(info["error"])
+
+        def run():
+            app.downloads.hold(True)
+            try:
+                def progress(done, total):
+                    app.emit("folder_move", {"which": which, "done": done, "total": total})
+                result = relocate.move_folder(app.library, src, dest, progress, skip=[skip])
+                if which == "music":
+                    app.config.set("library_folder", dest)
+                else:
+                    default = os.path.join(app.config.get("library_folder"), VIDEOS_FOLDER_NAME)
+                    same = os.path.normcase(os.path.abspath(dest)) == os.path.normcase(os.path.abspath(default))
+                    app.config.set("video_folder", "" if same else dest)
+                app.library.scan(app.config.library_roots())
+                app.emit("folder_move", {"which": which, "finished": True, "moved": result["moved"],
+                                         "failed": len(result["failed"]), "config": app.config.public()})
+                app.emit("library_changed")
+            except Exception as exc:
+                journal.log.exception("Deplacement du dossier")
+                app.emit("folder_move", {"which": which, "finished": True, "error": str(exc)})
+            finally:
+                app.downloads.hold(False)
+                app.folder_move_lock.release()
+
+        threading.Thread(target=run, daemon=True, name="deplacement").start()
+        return {"started": True, "total": info["files"]}
 
     # --- Telephone ---
 
@@ -262,8 +312,8 @@ class Api:
         startup.create_desktop_shortcut(app_id=APP_ID)
         return True
 
-    def open_library_folder(self):
-        folder = self._app.config.get("library_folder")
+    def open_library_folder(self, which="music"):
+        folder = self._current_folder(which)
         os.makedirs(folder, exist_ok=True)
         os.startfile(folder)
 
@@ -403,8 +453,10 @@ class App:
         os.makedirs(config.COVERS_DIR, exist_ok=True)
         self.config = config.Config()
         self.library = Library()
+        self.folder_move_lock = threading.Lock()
         self.downloads = DownloadManager(self.library, self.config.get, self.emit,
-                                         os.path.join(os.path.dirname(config.DB_PATH), "file_attente.json"))
+                                         os.path.join(os.path.dirname(config.DB_PATH), "file_attente.json"),
+                                         video_folder=self.config.video_folder)
         self.window = None
         self.bridge_enabled = False
         self._tray = None
@@ -604,7 +656,7 @@ class App:
         self.emit("window_state", {"maximized": self.is_maximized()})
 
     def _initial_scan(self):
-        self.library.scan(self.config.get("library_folder"))
+        self.library.scan(self.config.library_roots())
         self.emit("library_changed")
         self.genres.start()
         self.covers.start()

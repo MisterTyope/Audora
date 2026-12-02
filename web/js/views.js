@@ -628,14 +628,8 @@ VIEWS.settings = () => {
           <div class="setting-value">Ajoute une icône Audora sur ton Bureau (ou la remplace si elle existe déjà).</div></div>
         <button class="btn small" data-action="desktop-shortcut">Créer le raccourci</button>
       </div>
-      <div class="panel setting">
-        <div class="setting-text"><div class="setting-name">Dossier de la bibliothèque</div>
-          <div class="setting-value">${esc(c.library_folder)}</div></div>
-        <div class="actions">
-          <button class="btn small" data-action="open-library">${icon("folder")}Ouvrir</button>
-          <button class="btn small" data-action="choose-library">Changer</button>
-        </div>
-      </div>
+      ${folderSettingHTML("music")}
+      ${folderSettingHTML("videos")}
       <div class="panel setting">
         <div class="setting-text"><div class="setting-name">Ranger les musiques par artiste</div>
           <div class="setting-value">Chaque MP3 va dans un sous-dossier au nom de l'artiste.</div></div>

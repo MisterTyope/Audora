@@ -16,6 +16,7 @@ window.onBackendEvent = (name, payload) => {
     case "trim": onTrimEvent(payload); break;
     case "engine": onEngineEvent(payload); break;
     case "app_update": onAppUpdate(payload); break;
+    case "folder_move": onFolderMove(payload || {}); break;
     case "phone_changed": refreshPhone(); break;
     case "toast": toast(payload?.message || ""); break;
     case "player_action": runPlayerAction(payload || {}); break;

@@ -119,6 +119,7 @@ if NODE:
 
 DEFAULTS = {
     "library_folder": DEFAULT_LIBRARY,
+    "video_folder": "",  # vide = sous-dossier "Videos" du dossier des musiques
     "format": "mp3",
     "quality": "best",
     "volume": 0.8,
@@ -160,7 +161,20 @@ class Config:
 
     def public(self):
         with self._lock:
-            return {k: v for k, v in self._data.items() if k != "tray_hint_shown"}
+            data = {k: v for k, v in self._data.items() if k != "tray_hint_shown"}
+        data["video_folder_path"] = self.video_folder()
+        return data
+
+    def video_folder(self):
+        """Dossier ou vont les videos (choisi dans les Reglages, sinon dans celui des musiques)."""
+        from .library import VIDEOS_FOLDER_NAME
+        return self.get("video_folder") or os.path.join(self.get("library_folder"), VIDEOS_FOLDER_NAME)
+
+    def library_roots(self):
+        """Dossiers surveilles par la bibliotheque."""
+        music, videos = self.get("library_folder"), self.video_folder()
+        inside = os.path.normcase(os.path.abspath(videos)).startswith(os.path.normcase(os.path.abspath(music)) + os.sep)
+        return [music] if inside else [music, videos]
 
     def _save_locked(self):
         try:

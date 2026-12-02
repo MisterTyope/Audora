@@ -158,7 +158,8 @@ const ACTIONS = {
   },
   "dl-clear": async () => { S.downloads = await api("clear_downloads"); renderDlList(); updateBadge(); },
 
-  "open-library": () => api("open_library_folder"),
+  "open-library": (el) => api("open_library_folder", el.dataset.which || "music"),
+  "move-folder": (el) => moveFolder(el.dataset.which),
   "hide-update-bar": () => { S.updateBarHidden = true; renderUpdateBar(); },
   "open-project": (el) => api("open_project_page", el.dataset.which),
   "check-app-update": async () => {
@@ -260,14 +261,6 @@ const ACTIONS = {
   "desktop-shortcut": async () => {
     await api("create_desktop_shortcut");
     toast("Raccourci Audora ajouté sur le Bureau");
-  },
-  "choose-library": async () => {
-    const res = await api("choose_library_folder");
-    if (!res) return;
-    S.config = res.config;
-    applyLibrary(res);
-    refreshView();
-    toast(res.added ? `Dossier changé : ${plural(res.added, "titre")} trouvé${res.added > 1 ? "s" : ""}` : "Dossier changé");
   },
   "set-theme": async (el) => {
     const id = applyTheme(el.dataset.value);

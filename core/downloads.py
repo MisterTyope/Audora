@@ -20,7 +20,7 @@ from . import config
 from .config import YTDLP_BASE_OPTS
 from . import trim
 from .covers import make_cover
-from .library import INCOMING_DIR_NAME
+from .library import INCOMING_DIR_NAME, VIDEOS_FOLDER_NAME
 from .tags import embed_cover, write_tags
 from .titles import clean_title, primary_artist_and_title, safe_filename, split_artist_title
 
@@ -31,7 +31,6 @@ PACING = (4, 9)  # petite pause entre deux telechargements, pour ne pas enchaine
 _SAVED_FIELDS = ("id", "url", "format", "quality", "playlist", "start", "end", "title", "thumb",
                  "for_phone", "status", "error", "created")
 QUALITY_HEIGHTS = {"1080p": 1080, "720p": 720, "480p": 480, "360p": 360}
-VIDEOS_FOLDER_NAME = "Vidéos"
 _FINISHED = ("done", "error", "cancelled")
 
 
@@ -91,7 +90,10 @@ class _CollectingLogger:
 
 
 class DownloadManager:
-    def __init__(self, library, get_config, emit, state_path=None):
+    def __init__(self, library, get_config, emit, state_path=None, video_folder=None):
+        self._video_folder = video_folder  # fonction : dossier des videos choisi dans les Reglages
+        self._running = threading.Event()  # retire pendant le deplacement d'un dossier
+        self._running.set()
         self._state_path = state_path  # la file est sauvegardee : rien n'est perdu en quittant
         self._blocked_until = 0.0
         self._block_count = 0
@@ -144,6 +146,18 @@ class DownloadManager:
     def list(self):
         with self._lock:
             return [dict(self._jobs[i]) for i in self._order]
+
+    def busy(self):
+        """Un telechargement est-il en train de tourner (pas seulement en attente) ?"""
+        with self._lock:
+            return any(j["status"] in ("downloading", "processing") for j in self._jobs.values())
+
+    def hold(self, paused):
+        """Met la file en attente (deplacement d'un dossier) puis la relance."""
+        if paused:
+            self._running.clear()
+        else:
+            self._running.set()
 
     def active_count(self):
         with self._lock:
@@ -261,6 +275,7 @@ class DownloadManager:
     def _worker(self):
         while True:
             job_id = self._queue.get()
+            self._running.wait()
             with self._lock:
                 job = self._jobs.get(job_id)
             if not job or job["status"] == "cancelled":
@@ -464,7 +479,7 @@ class DownloadManager:
             else:
                 folder, name = root, safe_filename(f"{artist} - {title}")
         else:
-            folder = os.path.join(root, VIDEOS_FOLDER_NAME)
+            folder = self._video_folder() if self._video_folder else os.path.join(root, VIDEOS_FOLDER_NAME)
             name = safe_filename(clean_title(entry.get("title")) or title)
 
         # Seulement la musique : passages parles du clip et blancs coupes avant le rangement.

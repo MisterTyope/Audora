@@ -124,6 +124,66 @@ function onAppUpdate(info) {
   renderUpdateBar();
 }
 
+/* ---------- Dossiers des musiques et des videos ---------- */
+
+function folderSettingHTML(which) {
+  const c = S.config || {};
+  const music = which === "music";
+  const move = S.folderMove?.which === which ? S.folderMove : null;
+  const path = music ? c.library_folder : c.video_folder_path;
+  return `<div class="panel setting" id="folder-${which}">
+    <div class="setting-text"><div class="setting-name">${music ? "Dossier des musiques" : "Dossier des vidéos"}</div>
+      <div class="setting-value">${esc(path || "")}</div>
+      ${move ? `<div class="setting-value">Déplacement… ${move.done || 0} / ${move.total || "?"} fichiers</div>
+        <div class="bar"><span style="width:${move.total ? Math.round(100 * (move.done || 0) / move.total) : 0}%"></span></div>` : ""}</div>
+    <div class="actions">
+      <button class="btn small" data-action="open-library" data-which="${which}">${icon("folder")}Ouvrir</button>
+      <button class="btn small" data-action="move-folder" data-which="${which}"${S.folderMove ? " disabled" : ""}>Déplacer</button>
+    </div>
+  </div>`;
+}
+
+function refreshFolderSetting(which) {
+  const box = $(`#folder-${which}`);
+  if (box) box.outerHTML = folderSettingHTML(which);
+}
+
+async function moveFolder(which) {
+  const plan = await api("choose_move_destination", which);
+  if (!plan) return;
+  if (plan.error) { toast(plan.error); return; }
+  const what = which === "music" ? "tes musiques" : "tes vidéos";
+  const size = plan.bytes >= 1024 ** 3
+    ? `${(plan.bytes / 1024 ** 3).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} Go` : fmtSize(plan.bytes);
+  const already = plan.dest_files ? ` Ce dossier contient déjà ${plural(plan.dest_files, "fichier")} : ils rejoindront la bibliothèque.` : "";
+  const ok = await confirmModal(`Déplacer ${what} ?`,
+    `${plural(plan.files, "fichier")} (${size}) vont aller dans « ${plan.dest} ». Écoutes, playlists et téléphone suivent, `
+    + `rien n'est à refaire. La lecture se met en pause pendant le déplacement.${already}`, "Déplacer");
+  if (!ok) return;
+  if (!media.paused) media.pause();
+  try {
+    const res = await api("move_folder", which, plan.dest);
+    S.folderMove = { which, done: 0, total: res.total };
+    refreshFolderSetting("music"); refreshFolderSetting("videos");
+  } catch (err) {
+    toast(err.message || String(err));
+  }
+}
+
+function onFolderMove(e) {
+  if (!e.finished) {
+    S.folderMove = { which: e.which, done: e.done, total: e.total };
+    refreshFolderSetting(e.which);
+    return;
+  }
+  S.folderMove = null;
+  if (e.config) S.config = e.config;
+  refreshFolderSetting("music"); refreshFolderSetting("videos");
+  if (e.error) toast(`Déplacement interrompu : ${e.error}`);
+  else if (e.failed) toast(`${plural(e.moved, "fichier")} déplacé${e.moved > 1 ? "s" : ""}. ${plural(e.failed, "fichier")} encore ouvert${e.failed > 1 ? "s" : ""} ailleurs : il${e.failed > 1 ? "s sont restés" : " est resté"} à l'ancien endroit, relance « Déplacer » plus tard.`);
+  else toast(`C'est fait : ${plural(e.moved, "fichier")} déplacé${e.moved > 1 ? "s" : ""}`);
+}
+
 /** Barre fine en haut de la fenetre quand une nouvelle version attend. */
 function renderUpdateBar() {
   const bar = $("#update-bar");
