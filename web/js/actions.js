@@ -85,6 +85,7 @@ const ACTIONS = {
     if (line) { media.currentTime = line.t; if (media.paused) media.play().catch(() => {}); }
   },
   "lyrics-retry": () => loadLyrics(true),
+  "lyrics-offset": (el) => shiftLyrics(el.dataset.delta),
   "queue-jump": (el) => { S.qi = +el.dataset.index; loadCurrent(true); },
   "queue-remove": (el) => {
     const index = +el.dataset.index;

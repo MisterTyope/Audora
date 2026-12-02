@@ -484,7 +484,7 @@ class DownloadManager:
 
         # Seulement la musique : passages parles du clip et blancs coupes avant le rangement.
         duration = entry.get("duration")
-        trim_state = None
+        trim_state, cuts = None, None
         if (is_audio and ext.lower() == ".mp3" and self._get_config("trim_audio")
                 and job["start"] is None and job["end"] is None and trim.ffmpeg_path()):
             try:
@@ -494,7 +494,7 @@ class DownloadManager:
                     cut_path = path + ".coupe.mp3"
                     duration = trim.apply_cuts(path, cut_path, found["cuts"], found["duration"])
                     os.replace(cut_path, path)
-                    trim_state = "trimmed"
+                    trim_state, cuts = "trimmed", found["cuts"]
                     removed = round(sum(c["end"] - c["start"] for c in found["cuts"]))
                     job["trimmed"] = job.get("trimmed", 0) + removed
             except Exception:
@@ -524,7 +524,7 @@ class DownloadManager:
             cover=(cover, "image/jpeg") if cover else None,
         )
         if trim_state and track_id:
-            self._library.set_trim_state(track_id, trim_state)
+            self._library.set_trim_state(track_id, trim_state, cuts=cuts)
         return track_id
 
     @staticmethod

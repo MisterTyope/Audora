@@ -263,7 +263,7 @@ class LibraryTrimmer:
                 duration = apply_cuts(path, tmp, cuts, result["duration"])
                 self._recycle(path)  # l'original part dans la corbeille
                 os.replace(tmp, path)
-                self._library.set_trim_state(result["id"], "trimmed", duration)
+                self._library.set_trim_state(result["id"], "trimmed", duration, cuts=cuts)
                 applied += 1
             except Exception as exc:
                 log.warning("Decoupe impossible pour %s : %s", path, exc)

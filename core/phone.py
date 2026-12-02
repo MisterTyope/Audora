@@ -32,6 +32,7 @@ import urllib.parse
 import uuid
 
 from . import config
+from . import lyrics
 from . import search as youtube
 from . import tls
 
@@ -548,7 +549,7 @@ class _SyncHandler(http.server.BaseHTTPRequestHandler):
             match = re.fullmatch(r"/sync/lyrics/(\d+)", path)
             if match:
                 track_id = int(match.group(1))
-                found = self.sync._library.get_lyrics(track_id) if track_id in self.sync._library.phone_track_ids() else None
+                found = lyrics.adjusted(self.sync._library, track_id) if track_id in self.sync._library.phone_track_ids() else None
                 self._json(200 if found else 404, {"synced": (found or {}).get("synced"), "plain": (found or {}).get("plain")})
                 return
             match = re.fullmatch(r"/sync/(file|cover)/(\d+)", path)

@@ -62,6 +62,7 @@ from core.downloads import DownloadManager
 from core import relocate
 from core.library import VIDEOS_FOLDER_NAME, Library, _move_to_recycle_bin
 from core.loudness import LoudnessAnalyzer
+from core import lyrics as lyrics_mod
 from core.lyrics import LyricsFinder, lyrics_for
 from core.mini import MiniPlayer
 from core import startup
@@ -154,6 +155,10 @@ class Api:
         except Exception as exc:
             journal.log.warning("Paroles indisponibles : %s", exc)
             raise ValueError("Paroles indisponibles : pas de connexion à internet ?")
+
+    def set_lyrics_offset(self, track_id, offset):
+        """Paroles recalees a la main pour ce titre (PC et telephone)."""
+        return lyrics_mod.set_offset(self._app.library, int(track_id), offset)
 
     # --- Sauvegardes et journal ---
 

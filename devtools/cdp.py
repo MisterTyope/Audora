@@ -1,10 +1,13 @@
 """Execute du JavaScript dans la copie de test d'Audora (debogage WebView2, port 9223)."""
 import json
+import io
 import sys
 import time
 import urllib.request
 
 import websocket
+
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8")
 
 mini = "--mini" in sys.argv
 args = [a for a in sys.argv[1:] if a != "--mini"]

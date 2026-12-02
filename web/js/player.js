@@ -379,6 +379,7 @@ function setLyricsOpen(open) {
   S.lyricsOpen = open;
   $("#nowplaying").classList.toggle("with-lyrics", open);
   $("#np-lyrics").hidden = !open;
+  $("#lyrics-tools").hidden = !open || !lyricsState.lines.length;
   $("#np-lyrics-btn").classList.toggle("on", open);
   $("#btn-lyrics").classList.toggle("on", open && !$("#nowplaying").hidden);
   if (open) loadLyrics();
@@ -392,6 +393,7 @@ async function loadLyrics(refresh = false) {
   lyricsState.trackId = t.id;
   lyricsState.lines = [];
   lyricsState.active = -1;
+  $("#lyrics-tools").hidden = true;
   box.innerHTML = `<p class="lyrics-note">Recherche des paroles…</p>`;
   let found;
   try {
@@ -401,12 +403,18 @@ async function loadLyrics(refresh = false) {
     return;
   }
   if (lyricsState.trackId !== t.id) return;  // la musique a changé entre-temps
+  showLyrics(t, found);
+}
+
+function showLyrics(t, found) {
+  const box = $("#np-lyrics");
   const lines = parseLrc(found?.synced).filter((l, i, all) => l.text || (all[i + 1] && all[i + 1].t - l.t > 4));
   if (lines.length) {
     lyricsState.lines = lines;
     box.innerHTML = `<div class="lyrics-lines">${lines.map((l, i) =>
       `<button class="lyric" data-action="lyric-seek" data-index="${i}">${l.text ? esc(l.text) : "♪"}</button>`).join("")}</div>
       <p class="lyrics-note">Paroles : LRCLIB</p>`;
+    renderLyricsTools(found.offset || 0);
     syncLyrics();
   } else if (found?.plain) {
     box.innerHTML = `<div class="lyrics-plain">${esc(found.plain).replace(/\n/g, "<br>")}</div>
@@ -415,6 +423,28 @@ async function loadLyrics(refresh = false) {
     box.innerHTML = `<p class="lyrics-note">Pas de paroles trouvées pour ce titre${t.artist === "Artiste inconnu" ? " : indique son artiste avec « Modifier les infos »." : "."}</p>
       <button class="btn small" data-action="lyrics-retry">Chercher à nouveau</button>`;
   }
+}
+
+/** Recalage a la main : retenu pour ce titre, sur le PC et le telephone. */
+function renderLyricsTools(offset) {
+  const tools = $("#lyrics-tools");
+  const text = offset ? `${offset > 0 ? "+" : "−"}${Math.abs(offset).toLocaleString("fr-FR", { minimumFractionDigits: 1 })} s` : "Calées";
+  tools.innerHTML = `<span>Paroles décalées ?</span>
+    <button data-action="lyrics-offset" data-delta="-0.5" title="Les paroles arrivent trop tard : les avancer de 0,5 s">−0,5 s</button>
+    <button class="offset${offset ? " set" : ""}" data-action="lyrics-offset" data-delta="reset" title="Revenir au calage automatique">${text}</button>
+    <button data-action="lyrics-offset" data-delta="0.5" title="Les paroles arrivent trop tôt : les retarder de 0,5 s">+0,5 s</button>`;
+  tools.hidden = !S.lyricsOpen;
+  lyricsState.offset = offset;
+}
+
+async function shiftLyrics(delta) {
+  const t = currentTrack();
+  if (!t || lyricsState.trackId !== t.id || !lyricsState.lines.length) return;
+  const offset = delta === "reset" ? 0 : Math.round(((lyricsState.offset || 0) + Number(delta)) * 10) / 10;
+  const found = await api("set_lyrics_offset", t.id, offset);
+  if (lyricsState.trackId !== t.id) return;
+  lyricsState.active = -1;
+  showLyrics(t, found);
 }
 
 /** Ligne en cours mise en avant et gardée au centre. */

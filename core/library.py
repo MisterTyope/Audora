@@ -2,6 +2,7 @@
 
 import ctypes
 import hashlib
+import json
 import os
 import re
 import sqlite3
@@ -144,6 +145,18 @@ class Library:
         if "loudness" not in columns:
             self._db.execute("ALTER TABLE tracks ADD COLUMN loudness REAL")
             self._db.execute("ALTER TABLE tracks ADD COLUMN sample_peak REAL")
+            self._db.commit()
+        # Passages coupes (JSON [[debut, fin, type]] dans le temps du fichier d'origine) : les
+        # paroles synchronisees sont recalees en consequence (voir lyrics.py).
+        if "cuts" not in columns:
+            self._db.execute("ALTER TABLE tracks ADD COLUMN cuts TEXT")
+            self._db.commit()
+        # Paroles : duree de la version trouvee (NULL = trouvees avant la v1.4, a reverifier),
+        # et decalage regle a la main pour ce titre.
+        lyric_columns = {r[1] for r in self._db.execute("PRAGMA table_info(lyrics)")}
+        if "source_duration" not in lyric_columns:
+            self._db.execute("ALTER TABLE lyrics ADD COLUMN source_duration REAL")
+            self._db.execute("ALTER TABLE lyrics ADD COLUMN offset REAL DEFAULT 0")
             self._db.commit()
 
     # --- Acces base ---
@@ -340,7 +353,12 @@ class Library:
             "SELECT id, title, artist, path, source_id, duration FROM tracks "
             "WHERE kind = 'audio' AND lower(path) LIKE '%.mp3' AND trim_state IS NULL ORDER BY artist, title")
 
-    def set_trim_state(self, track_id, state, duration=None):
+    def set_trim_state(self, track_id, state, duration=None, cuts=None):
+        if cuts:
+            self._exec("UPDATE tracks SET cuts = ? WHERE id = ?", (json.dumps(
+                [[round(c["start"], 2), round(c["end"], 2), c.get("kind", "")] for c in cuts]), track_id))
+            # Paroles recalees : le telephone les reprend.
+            self._exec("UPDATE lyrics SET checked_at = ? WHERE track_id = ?", (time.time(), track_id))
         if duration:
             # Fichier recoupe : son volume sera remesure.
             self._exec("UPDATE tracks SET trim_state = ?, duration = ?, loudness = NULL WHERE id = ?",
@@ -362,12 +380,34 @@ class Library:
         return self._one("SELECT id, title, artist, album, duration, path, kind FROM tracks WHERE id = ?", (track_id,))
 
     def get_lyrics(self, track_id):
-        row = self._one("SELECT synced, plain, checked_at FROM lyrics WHERE track_id = ?", (track_id,))
+        """Paroles telles que trouvees (voir lyrics.adjusted pour celles a afficher)."""
+        row = self._one("SELECT synced, plain, checked_at, source_duration, offset FROM lyrics WHERE track_id = ?",
+                        (track_id,))
         return dict(row) if row else None
 
-    def set_lyrics(self, track_id, synced, plain):
-        self._exec("INSERT OR REPLACE INTO lyrics (track_id, synced, plain, checked_at) VALUES (?, ?, ?, ?)",
-                   (track_id, synced, plain, time.time()))
+    def set_lyrics(self, track_id, synced, plain, source_duration=0):
+        """Le decalage regle a la main est garde."""
+        self._exec("INSERT INTO lyrics (track_id, synced, plain, checked_at, source_duration, offset) "
+                   "VALUES (?, ?, ?, ?, ?, 0) ON CONFLICT(track_id) DO UPDATE SET synced = excluded.synced, "
+                   "plain = excluded.plain, checked_at = excluded.checked_at, source_duration = excluded.source_duration",
+                   (track_id, synced, plain, time.time(), source_duration or 0))
+
+    def set_lyrics_offset(self, track_id, offset):
+        self._exec("UPDATE lyrics SET offset = ?, checked_at = ? WHERE track_id = ?",
+                   (round(offset, 2), time.time(), track_id))
+
+    def get_cuts(self, track_id):
+        row = self._one("SELECT cuts FROM tracks WHERE id = ?", (track_id,))
+        try:
+            return json.loads(row["cuts"]) if row and row["cuts"] else []
+        except ValueError:
+            return []
+
+    def phone_lyrics_to_recheck(self):
+        """Titres du telephone dont les paroles ont ete trouvees avant la v1.4 (choix moins precis)."""
+        ids = self.phone_track_ids()
+        return sorted(r["track_id"] for r in self._all("SELECT track_id FROM lyrics WHERE source_duration IS NULL")
+                      if r["track_id"] in ids)
 
     def phone_tracks_without_lyrics(self):
         ids = self.phone_track_ids()
