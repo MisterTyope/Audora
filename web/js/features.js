@@ -110,7 +110,8 @@ function appSettingHTML() {
   const a = S.app || {};
   return `<div class="setting-text"><div class="setting-name">Audora ${esc(a.version || "")}</div>
       <div class="setting-value">${a.available ? `<strong>La version ${esc(a.available)} est disponible.</strong> Audora se fermera le temps de l'installer, puis se relancera.`
-        : a.updates ? "Audora vérifie chaque jour s'il existe une nouvelle version." : "Mises à jour automatiques non activées pour cette copie d'Audora."}</div></div>
+        : a.updates ? "Audora vérifie toutes les 6 heures s'il existe une nouvelle version." : "Mises à jour automatiques non activées pour cette copie d'Audora."}</div>
+      ${a.updates ? `<label class="check" style="margin-top:8px"><input type="checkbox" data-setting="auto_update"${S.config?.auto_update !== false ? " checked" : ""}>Installer automatiquement, quand Audora n'est pas utilisé (aucune musique ni téléchargement en cours)</label>` : ""}</div>
     <div class="actions">${a.available ? `<button class="btn small primary" data-action="install-app-update">Installer</button>`
       : a.updates ? `<button class="btn small" data-action="check-app-update">Vérifier</button>` : ""}
       ${a.updates ? `<button class="btn small" data-action="open-project" data-which="projet">GitHub</button>
@@ -188,13 +189,18 @@ function onFolderMove(e) {
 function renderUpdateBar() {
   const bar = $("#update-bar");
   const version = S.app?.available;
-  const show = !!version && !S.updateBarHidden;
+  const updated = S.app?.updated_to;
+  const show = (!!version || !!updated) && !S.updateBarHidden;
   bar.hidden = !show;
   document.documentElement.classList.toggle("has-update", show);
-  if (show) {
+  if (show && version) {
     bar.innerHTML = `<span>Audora <strong>${esc(version)}</strong> est disponible</span>
       <button data-action="install-app-update">Installer</button>
       <button class="later" data-action="hide-update-bar">Plus tard</button>`;
+  } else if (show) {
+    bar.innerHTML = `<span>Audora a été mis à jour en <strong>${esc(updated)}</strong></span>
+      <button data-action="open-project" data-which="versions">Nouveautés</button>
+      <button class="later" data-action="hide-update-bar">OK</button>`;
   }
 }
 

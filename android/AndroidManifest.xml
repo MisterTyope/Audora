@@ -14,6 +14,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Sonneries : regler le son par defaut, et (Android 8/9) ecrire dans le dossier Ringtones -->
     <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+    <!-- Mises a jour de l'appli par elle-meme (sans rien demander sur Android 12+) -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
 
     <application
@@ -40,6 +43,10 @@
             android:name=".PlayerService"
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
+
+        <receiver
+            android:name=".AppUpdater$StatusReceiver"
+            android:exported="false" />
 
         <service
             android:name=".SyncJobService"

@@ -259,6 +259,9 @@ function genreShelvesHTML(tracks) {
 
 /** Nouvelle version de l'appli disponible sur le PC ? */
 function updateAvailable() {
+  if (A.updateInfo) {
+    try { const info = A.updateInfo(); return info ? JSON.parse(info) : null; } catch { return null; }
+  }
   const apk = S.lib.apk;
   return apk && apk.version_code && A.versionCode && apk.version_code > A.versionCode() ? apk : null;
 }
@@ -267,8 +270,10 @@ function bannersHTML() {
   let html = "";
   const apk = updateAvailable();
   if (apk) {
-    html += `<div class="banner"><div><strong>Nouvelle version d'Audora</strong><div class="hint">Version ${esc(apk.version_name || "")} disponible sur ton PC.</div></div>
-      <button class="btn primary" data-action="install-update">Installer</button></div>`;
+    const busy = S.updating === "downloading" || S.updating === "installing";
+    html += `<div class="banner"><div><strong>Nouvelle version d'Audora</strong><div class="hint">${busy ? "Installation en cours…"
+      : `Version ${esc(apk.version_name || "")} disponible. Une touche suffit, ta musique et tes réglages sont gardés.`}</div></div>
+      <button class="btn primary" data-action="install-update"${busy ? " disabled" : ""}>Installer</button></div>`;
   }
   if (S.batteryRestricted && !S.batteryBannerHidden) {
     html += `<div class="banner"><div><strong>Musique coupée écran éteint ?</strong><div class="hint">Autorise Audora à ignorer l'économie de batterie.</div></div>
@@ -1031,7 +1036,12 @@ const ACTIONS = {
     A.ytDownload(r.id, r.title, r.artist, r.raw_title || r.title, r.thumb || "");
   },
   "open-source": () => A.openUrl("https://github.com/MisterTyope/Audora"),
-  "install-update": () => { const apk = updateAvailable(); if (apk) { A.openUrl(apk.url); toast("Téléchargement de la mise à jour…"); } },
+  "install-update": () => {
+    const apk = updateAvailable();
+    if (!apk) return;
+    if (A.installUpdate) A.installUpdate();
+    else { A.openUrl(apk.url); toast("Téléchargement de la mise à jour…"); }
+  },
   "battery-exempt": () => A.requestBatteryExemption(),
   "hide-battery-banner": () => { S.batteryBannerHidden = true; refresh(); },
   "toggle-normalize": () => {
@@ -1213,6 +1223,12 @@ window.onNative = (name, data) => {
       if (S.lib.auto_sync !== false) startSync(true);
       break;
     case "ytdl": onPhoneDownload(data || {}); break;
+    case "update":
+      S.updating = data?.status;
+      if (data?.status === "error") toast(data.message || "Mise à jour non installée", "error");
+      if (data?.status === "browser") toast("Téléchargement de la mise à jour : ouvre le fichier une fois fini");
+      refresh();
+      break;
     case "yt":
     case "pc": {
       const req = pending.get(data.id);

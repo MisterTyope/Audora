@@ -219,6 +219,14 @@ public class Library {
         save();
     }
 
+    public synchronized Object opt(String key) {
+        return data.opt(key);
+    }
+
+    public synchronized long optLong(String key) {
+        return data.optLong(key);
+    }
+
     public synchronized void put(String key, Object value) {
         try {
             data.put(key, value);

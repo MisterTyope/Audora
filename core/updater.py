@@ -2,9 +2,10 @@
 
 Les versions sont publiees sur GitHub (depot public UPDATE_REPO dans version.py) : chaque
 version porte l'installateur "Audora-Setup-X.Y.Z.exe" et son empreinte "....exe.sha256".
-Audora regarde une fois par jour s'il y a plus recent, et propose de l'installer : il
-telecharge l'installateur, verifie son empreinte, le lance en mode silencieux puis se ferme ;
-l'installateur relance Audora a la fin. Les donnees ne sont jamais touchees.
+Audora regarde toutes les 6 heures s'il y a plus recent. Il l'installe tout seul quand personne
+ne l'utilise (voir App._auto_update), sinon il le propose : il telecharge l'installateur,
+verifie son empreinte, le lance en mode silencieux puis se ferme ; l'installateur relance
+Audora a la fin. Les donnees ne sont jamais touchees.
 """
 
 import hashlib
@@ -112,8 +113,9 @@ class Updater:
 
         threading.Thread(target=loop, daemon=True, name="mise-a-jour").start()
 
-    def install(self, quit_app):
-        """Telecharge, verifie et lance l'installateur, puis ferme Audora."""
+    def install(self, quit_app, silent=False, relaunch_args=""):
+        """Telecharge, verifie et lance l'installateur, puis ferme Audora.
+        silent : aucune fenetre (installation automatique) ; relaunch_args : pour la relance."""
         info = self.available
         if not info or self.installing:
             return False
@@ -135,7 +137,10 @@ class Updater:
                 raise ValueError("Le fichier téléchargé est abîmé (empreinte différente) : mise à jour annulée.")
             os.replace(dest + ".part", dest)
             log.info("Installation de la version %s", info["version"])
-            subprocess.Popen([dest, "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"], close_fds=True)
+            args = [dest, "/VERYSILENT" if silent else "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART"]
+            if relaunch_args:
+                args.append(f"/audoraargs={relaunch_args}")
+            subprocess.Popen(args, close_fds=True)
             quit_app()
             return True
         finally:

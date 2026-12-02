@@ -82,3 +82,11 @@ def test_version_trouvee_retenue_apres_redemarrage(fake_github, monkeypatch, tmp
     assert len(found) == 1
     again = updater.Updater(found.append)  # Audora relance
     assert again.available["version"] == "9.0.0"
+
+
+def test_installation_automatique_invisible_et_relance_reduite(fake_github):
+    _, _, launched = fake_github
+    u = updater.Updater(lambda info: None)
+    u.available = updater.latest()
+    assert u.install(lambda: None, silent=True, relaunch_args="--startup")
+    assert launched[0][1:] == ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/audoraargs=--startup"]

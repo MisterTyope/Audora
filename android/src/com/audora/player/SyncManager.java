@@ -518,6 +518,7 @@ public class SyncManager {
         lib.put("last_sync", System.currentTimeMillis() / 1000.0);
         lib.save();
         listener.onProgress(done == 0 ? "Déjà à jour" : done + (done > 1 ? " titres reçus" : " titre reçu"), done, toDownload.size());
+        AppUpdater.autoInstall(context);  // nouvelle version de l'appli recue du PC : installee si possible sans rien demander
     }
 
     private static void download(String host, int port, String path, String token, File dest) throws Exception {

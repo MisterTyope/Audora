@@ -130,7 +130,8 @@ class Api:
             "engine": engine.status(),
             "tools": {"ffmpeg": bool(config.FFMPEG), "node": bool(config.NODE)},
             "app": {"version": VERSION, "updates": updater_enabled(),
-                    "available": (self._app.updater.available or {}).get("version")},
+                    "available": (self._app.updater.available or {}).get("version"),
+                    "updated_to": self._app.updated_to},
         }
 
     # --- Moteur YouTube ---
@@ -480,6 +481,11 @@ class App:
         self.lyrics = LyricsFinder(self.library, lambda: None)
         self.trimmer = LibraryTrimmer(self.library, self.emit, _move_to_recycle_bin)
         self.updater = Updater(self._on_update_found)
+        # Mise a jour faite depuis le dernier lancement : la barre fine l'annonce une fois.
+        previous = self.config.get("last_version")
+        self.updated_to = VERSION if previous and previous != VERSION else None
+        if previous != VERSION:
+            self.config.set("last_version", VERSION)
 
     # --- Communication avec l'interface ---
 
@@ -670,6 +676,46 @@ class App:
         engine.check_for_update(self.on_engine_update)
         journal.start_daily_backups(config.DB_PATH)
         self.updater.start_periodic()
+        threading.Thread(target=self._auto_update, daemon=True, name="mise-a-jour-auto").start()
+
+    def _idle_for_update(self):
+        """Personne n'utilise Audora : ni musique, ni telechargement, ni fenetre en cours d'utilisation."""
+        if self.downloads.active_count() or self.folder_move_lock.locked() or self.updater.installing:
+            return False
+        try:
+            playing = self.window.evaluate_js("typeof media !== 'undefined' && !media.paused")
+        except Exception:
+            return False
+        if playing:
+            return False
+        if self._title_bar is None:
+            return True
+        user32 = ctypes.windll.user32
+        hwnd = self._title_bar.hwnd
+        if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+            return True  # cache pres de l'horloge, ou reduit
+
+        class LASTINPUTINFO(ctypes.Structure):
+            _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+        info = LASTINPUTINFO(ctypes.sizeof(LASTINPUTINFO), 0)
+        user32.GetLastInputInfo(ctypes.byref(info))
+        idle_seconds = (ctypes.windll.kernel32.GetTickCount() - info.dwTime) / 1000
+        return idle_seconds > 600  # fenetre ouverte mais PC inutilise depuis 10 min
+
+    def _auto_update(self):
+        """Installe la nouvelle version tout seul, au premier moment ou personne n'utilise Audora."""
+        time.sleep(120)  # jamais juste apres le lancement
+        while True:
+            try:
+                if (updater_enabled() and self.config.get("auto_update") is not False
+                        and self.updater.available and self._idle_for_update()):
+                    journal.log.info("Mise a jour automatique vers %s", self.updater.available["version"])
+                    if self.updater.install(self.quit, silent=True, relaunch_args=startup.STARTUP_FLAG):
+                        return
+            except Exception:
+                journal.log.exception("Mise a jour automatique impossible")
+                time.sleep(3600)  # on reessaiera plus tard ; le bouton "Installer" reste la
+            time.sleep(300)
 
     def _on_update_found(self, info):
         self.emit("app_update", {"version": info["version"], "notes": info["notes"]})

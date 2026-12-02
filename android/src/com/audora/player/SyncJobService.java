@@ -40,6 +40,8 @@ public class SyncJobService extends JobService {
             } catch (Exception ignored) {
                 // PC eteint ou hors de la maison : on reessaiera au prochain passage
             }
+            AppUpdater.checkGithub(this, false);  // nouvelle version publiee, meme sans le PC
+            AppUpdater.autoInstall(this);
             jobFinished(params, false);
         }).start();
         return true;

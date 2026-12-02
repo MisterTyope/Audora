@@ -333,7 +333,7 @@ class PhoneSync:
         info = apk_info()
         if info:
             data["apk"] = {"version_code": info.get("version_code"), "version_name": info.get("version_name"),
-                           "url": f"http://{local_ip()}:{SYNC_PORT}/{APK_NAME}"}
+                           "sha256": info.get("sha256"), "url": f"http://{local_ip()}:{SYNC_PORT}/{APK_NAME}"}
         return data
 
     def _apply_playlist_ops(self, ops):

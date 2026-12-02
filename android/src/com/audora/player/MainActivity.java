@@ -105,9 +105,25 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         return "application/octet-stream";
     }
 
+    static volatile boolean visible;
+    static volatile MainActivity current;
+    private boolean waitingInstallPermission;
+
     @Override
     protected void onResume() {
         super.onResume();
+        visible = true;
+        current = this;
+        if (waitingInstallPermission) {
+            // Retour de l'ecran "Installer des applis inconnues".
+            waitingInstallPermission = false;
+            continueUpdate();
+        }
+        new Thread(() -> {
+            AppUpdater.checkGithub(this, false);
+            AppUpdater.autoInstall(this);
+            emit("update", "{\"status\":\"checked\"}");
+        }).start();
         PlayerService.listener = this;
         PlayerService service = PlayerService.instance;
         if (service != null) onPlayerState(service.state());
@@ -116,6 +132,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
 
     @Override
     protected void onPause() {
+        visible = false;
         PlayerService.listener = null;
         super.onPause();
     }
@@ -208,6 +225,41 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             if (id != 0) lib.coverFile(id).delete();
             progress(videoId, "error", 0, friendly(e));
         }
+    }
+
+    private void updateEvent(String status, String message) {
+        try {
+            JSONObject event = new JSONObject().put("status", status);
+            if (message != null) event.put("message", message);
+            emit("update", event.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Installation refusee ou ratee (appele par AppUpdater.StatusReceiver). */
+    void updateFailed(String message) {
+        updateEvent("error", message == null || message.isEmpty() ? "Mise à jour non installée." : message);
+    }
+
+    /** Installe la nouvelle version ; autorisation refusee : ancien systeme (navigateur). */
+    private void continueUpdate() {
+        JSONObject info = AppUpdater.available(this);
+        if (info == null) {
+            JSONObject old = AppUpdater.legacy(this);  // PC encore en ancienne version : pas d'empreinte
+            if (old != null) openInBrowser(old.optString("url"));
+            return;
+        }
+        if (AppUpdater.canInstall(this)) {
+            new Thread(() -> AppUpdater.install(this, info, this::updateEvent)).start();
+        } else {
+            openInBrowser(info.optString("url"));
+        }
+    }
+
+    private void openInBrowser(String url) {
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) return;
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        updateEvent("browser", null);
     }
 
     void emit(String event, String json) {
@@ -527,6 +579,31 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             } catch (Exception e) {
                 return 0;
             }
+        }
+
+        /** Nouvelle version de l'appli disponible ({"version_name", ...}), ou "" si a jour. */
+        @JavascriptInterface
+        public String updateInfo() {
+            JSONObject info = AppUpdater.available(MainActivity.this);
+            if (info == null) info = AppUpdater.legacy(MainActivity.this);
+            return info == null ? "" : info.toString();
+        }
+
+        /** Bouton "Installer" : la premiere fois, Android demande d'autoriser Audora a installer. */
+        @JavascriptInterface
+        public void installUpdate() {
+            runOnUiThread(() -> {
+                Library lib = Library.get(MainActivity.this);
+                if (AppUpdater.available(MainActivity.this) != null && !AppUpdater.canInstall(MainActivity.this)
+                        && !lib.getBool("install_permission_asked", false)) {
+                    lib.put("install_permission_asked", true);
+                    lib.save();
+                    waitingInstallPermission = true;
+                    startActivity(AppUpdater.permissionIntent(MainActivity.this));
+                    return;
+                }
+                continueUpdate();
+            });
         }
 
         /** Ouvre une adresse dans le navigateur (ex. telecharger la nouvelle version de l'appli). */

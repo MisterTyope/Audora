@@ -203,7 +203,10 @@ def main():
         "--ks-pass", f"pass:{KEY_PASS}", "--key-pass", f"pass:{KEY_PASS}", "--out", OUT, aligned)
     run(tool("apksigner"), "verify", OUT)
     with open(os.path.splitext(OUT)[0] + ".json", "w", encoding="utf-8") as f:
-        json.dump({"version_code": version_code, "version_name": VERSION_NAME}, f)  # lu par le PC (mises a jour)
+        with open(OUT, "rb") as apk:
+            digest = hashlib.sha256(apk.read()).hexdigest()
+        # Lu par le PC et, publie avec l'apk sur GitHub, par le telephone (mises a jour verifiees).
+        json.dump({"version_code": version_code, "version_name": VERSION_NAME, "sha256": digest}, f)
     print(f"OK : {OUT} ({os.path.getsize(OUT) // 1024} Ko, version {version_code})")
 
 

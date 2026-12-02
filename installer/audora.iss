@@ -68,7 +68,8 @@ Name: "{group}\Audora"; Filename: "{app}\Audora.exe"; AppUserModelID: "Audora.Mu
 Name: "{userdesktop}\Audora"; Filename: "{app}\Audora.exe"; AppUserModelID: "Audora.MusicPlayer"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Audora.exe"; Description: "Lancer Audora"; Flags: nowait postinstall
+; Mise a jour automatique : Audora est relance reduit pres de l'horloge ("--startup", passe par /audoraargs=...).
+Filename: "{app}\Audora.exe"; Parameters: "{param:audoraargs|}"; Description: "Lancer Audora"; Flags: nowait postinstall
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"

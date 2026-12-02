@@ -132,12 +132,14 @@ DEFAULTS = {
     "phone_all_playlists": False,  # toutes les playlists vont sur le telephone automatiquement
     "phone_playlists_excluded": [],  # ... sauf celles retirees a la main
     "tray_hint_shown": False,
+    "auto_update": True,  # installer les nouvelles versions tout seul, quand Audora n'est pas utilise
+    "last_version": None,  # version lancee la derniere fois (pour annoncer une mise a jour faite)
     "session": None,
 }
 
 # Cles que l'interface a le droit de modifier directement.
 EDITABLE_KEYS = {"format", "quality", "volume", "organize_by_artist", "session", "theme", "trim_audio",
-                 "normalize_volume", "crossfade", "spatial"}
+                 "normalize_volume", "crossfade", "spatial", "auto_update"}
 
 
 class Config:
