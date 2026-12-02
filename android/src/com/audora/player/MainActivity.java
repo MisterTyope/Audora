@@ -133,6 +133,83 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         emit("state", state.toString());
     }
 
+    // Recherche et apercus : en parallele ; telechargements : un par un.
+    private static final java.util.concurrent.ExecutorService YT_EXEC = java.util.concurrent.Executors.newFixedThreadPool(2);
+    private static final java.util.concurrent.ExecutorService DL_EXEC = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    private static String friendly(Exception e) {
+        String name = e.getClass().getSimpleName();
+        if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException
+                || e instanceof java.net.ConnectException) {
+            return "Pas de connexion à internet.";
+        }
+        if (name.contains("ReCaptcha")) return "YouTube demande une pause : réessaie dans quelques minutes.";
+        if (name.contains("AgeRestricted")) return "Vidéo réservée aux adultes : télécharge-la depuis le PC.";
+        if (name.contains("GeographicRestriction") || name.contains("ContentNotAvailable") || name.contains("Private")) {
+            return "Vidéo indisponible.";
+        }
+        String message = e.getMessage();
+        return message == null || message.isEmpty() ? "YouTube ne répond pas comme prévu : réessaie plus tard." : message;
+    }
+
+    private void replyError(JSONObject response, Exception e) {
+        try {
+            response.put("ok", false).put("message", friendly(e));
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void progress(String videoId, String status, double fraction, String error) {
+        try {
+            JSONObject event = new JSONObject().put("id", videoId).put("status", status).put("progress", fraction);
+            if (error != null) event.put("error", error);
+            emit("ytdl", event.toString());
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void downloadOnPhone(String videoId, String title, String artist, String rawTitle, String thumb) {
+        Library lib = Library.get(this);
+        File file = null;
+        int id = 0;
+        try {
+            progress(videoId, "downloading", 0, null);
+            YouTube.Audio audio = YouTube.audio(videoId);
+            id = lib.nextLocalId();
+            JSONObject track = new JSONObject().put("id", id).put("title", title).put("artist", artist)
+                    .put("album", "").put("duration", audio.duration).put("ext", "." + audio.ext)
+                    .put("source_id", videoId).put("raw_title", rawTitle).put("thumb", thumb)
+                    .put("provisional", true).put("sent", false).put("direct", true)
+                    .put("added_at", System.currentTimeMillis() / 1000.0).put("play_count", 0);
+            file = lib.audioFile(track);
+            final long[] last = {0};
+            YouTube.download(audio.url, file, (done, total) -> {
+                long now = System.currentTimeMillis();
+                if (now - last[0] > 400 && total > 0) {
+                    last[0] = now;
+                    progress(videoId, "downloading", (double) done / total, null);
+                }
+                return true;
+            });
+            try {
+                byte[] cover = YouTube.fetch(audio.thumb);
+                try (java.io.FileOutputStream out = new java.io.FileOutputStream(lib.coverFile(id))) {
+                    out.write(cover);
+                }
+                track.put("cover", true);
+            } catch (Exception ignored) {
+                track.put("cover", false);  // pas de pochette : la musique s'ecoute quand meme
+            }
+            track.put("size", file.length());
+            lib.addLocalTrack(track);
+            progress(videoId, "done", 1, null);
+        } catch (Exception e) {
+            if (file != null) file.delete();
+            if (id != 0) lib.coverFile(id).delete();
+            progress(videoId, "error", 0, friendly(e));
+        }
+    }
+
     void emit(String event, String json) {
         runOnUiThread(() -> web.evaluateJavascript(
                 "window.onNative && window.onNative(" + JSONObject.quote(event) + "," + json + ")", null));
@@ -476,7 +553,48 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             }
         }
 
-        /** PC injoignable : le telechargement sera transmis a la prochaine synchro. */
+        /** Recherche YouTube faite par le telephone lui-meme ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void ytSearch(String requestId, String query) {
+            YT_EXEC.execute(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    JSONArray results = new JSONArray();
+                    for (YouTube.Result r : YouTube.search(query)) {
+                        results.put(new JSONObject().put("id", r.id).put("raw_title", r.title).put("uploader", r.uploader)
+                                .put("duration", r.duration).put("thumb", r.thumb));
+                    }
+                    response.put("data", new JSONObject().put("results", results)).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            });
+        }
+
+        /** Adresse du son (pour l'apercu) ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void ytStream(String requestId, String videoId) {
+            YT_EXEC.execute(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    response.put("data", new JSONObject().put("url", YouTube.audio(videoId).url)).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            });
+        }
+
+        /** Telecharge sur le telephone (version provisoire) ; avancement via l'evenement "ytdl". */
+        @JavascriptInterface
+        public void ytDownload(String videoId, String title, String artist, String rawTitle, String thumb) {
+            DL_EXEC.execute(() -> downloadOnPhone(videoId, title, artist, rawTitle, thumb));
+        }
+
+        /** (Ancienne version de l'interface) PC injoignable : transmis a la prochaine synchro. */
         @JavascriptInterface
         public void queueDownload(String videoId, String title, String thumb) {
             Library.get(MainActivity.this).addPendingDownload(videoId, title, thumb);

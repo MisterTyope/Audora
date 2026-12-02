@@ -400,6 +400,19 @@ public class SyncManager {
             }
         }
 
+        // 1 bis) Musiques telechargees sur le telephone : le PC les telecharge a son tour
+        // (MP3 qualite maximale, decoupe, pochette, paroles), puis les renvoie a la place.
+        for (JSONObject t : lib.provisionalToSend()) {
+            try {
+                JSONObject item = new JSONObject().put("id", t.optString("source_id"))
+                        .put("title", t.optString("raw_title", t.optString("title"))).put("thumb", t.optString("thumb"));
+                request(host, port, "POST", "/sync/download", token, item);
+                lib.markSent(t.optInt("id"));
+            } catch (Exception ignored) {
+                // on reessaiera a la prochaine synchro
+            }
+        }
+
         // 2) Ecoutes, titres retires et playlists modifiees depuis le telephone.
         request(host, port, "POST", "/sync/report", token, lib.pendingReport());
         lib.clearPendingReport();
@@ -463,6 +476,10 @@ public class SyncManager {
         }
 
         // 5) On retire ce qui n'est plus dans la liste, et on enregistre la nouvelle bibliotheque.
+        Map<String, JSONObject> provisional = new HashMap<>();  // titres telecharges sur le telephone
+        for (JSONObject t : local.values()) {
+            if (t.optBoolean("provisional") && !t.optString("source_id").isEmpty()) provisional.put(t.optString("source_id"), t);
+        }
         Set<Integer> keep = new HashSet<>();
         JSONArray merged = new JSONArray();
         for (int i = 0; i < wanted.length(); i++) {
@@ -473,7 +490,18 @@ public class SyncManager {
                 t.put("play_count", have.optInt("play_count"));
                 t.put("last_played", have.optDouble("last_played", 0));
             }
+            JSONObject replaced = provisional.remove(t.optString("source_id"));
+            if (replaced != null) {
+                // La version du PC est arrivee : elle remplace la provisoire.
+                t.put("play_count", t.optInt("play_count") + replaced.optInt("play_count"));
+                t.put("last_played", Math.max(t.optDouble("last_played", 0), replaced.optDouble("last_played", 0)));
+                lib.movePlays(replaced.optInt("id"), t.getInt("id"));
+            }
             if (!lib.coverFile(t.getInt("id")).exists()) t.put("cover", false);
+            merged.put(t);
+        }
+        for (JSONObject t : provisional.values()) {
+            keep.add(t.optInt("id"));  // pas encore remplacee : on la garde
             merged.put(t);
         }
         for (JSONObject t : local.values()) {

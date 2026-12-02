@@ -117,7 +117,7 @@ const S = {
   syncing: false, syncSilent: false, syncMsg: "", syncDone: 0, syncTotal: 0,
   found: null, chosenHost: null, discovering: false,
   search: { query: "", results: null, loading: false, error: null, details: {} },
-  jobs: {},  // telechargements demandes au PC, par identifiant de video
+  jobs: {},  // telechargements sur le telephone, par identifiant de video
   storage: null, moving: null,
 };
 
@@ -153,6 +153,26 @@ function pc(method, path, body = null) {
   });
 }
 
+/** Recherche / apercu YouTube faits par le telephone lui-meme (sans le PC). */
+function yt(method, ...args) {
+  return new Promise((resolve, reject) => {
+    const id = String(++requestSeq);
+    pending.set(id, { resolve, reject });
+    A[method](id, ...args);
+  });
+}
+
+// Titre et artiste a partir du titre de la video (version simple : le PC refait mieux ensuite).
+const TITLE_NOISE = /\s*[([【]\s*(?:official|officiel(?:le)?|clip|vid[eé]o|music video|audio|lyrics?|paroles|visuali[sz]er|hd|hq|4k|remaster(?:ed)?)\b[^)\]】]*[)\]】]/gi;
+function cleanResult(r) {
+  const raw = (r.raw_title || "").replace(TITLE_NOISE, "").replace(/\s+/g, " ").trim();
+  const channel = (r.uploader || "").replace(/\s*-\s*topic$/i, "").replace(/vevo$/i, "").replace(/\s+(?:official|officiel)$/i, "").trim();
+  const m = raw.match(/^(.+?)\s+[-–—]\s+(.+)$/);
+  const artist = m ? m[1].trim() : channel;
+  const title = (m ? m[2] : raw).replace(/[«"“]\s*([^"”»]+?)\s*[»"”]/, "$1").replace(/^["'“«]\s*|\s*["'”»]$/g, "").trim();
+  return { ...r, artist: artist || "Artiste inconnu", title: title || raw };
+}
+
 // ---------- Morceaux d'interface ----------
 
 const PALETTE = [[255, 181, 71], [146, 112, 214], [94, 170, 160], [230, 110, 130], [110, 150, 230], [200, 140, 90]];
@@ -171,7 +191,7 @@ function rowHTML(t, key, i, playlistId = null) {
   const pl = playlistId != null ? ` data-playlist="${playlistId}" data-pindex="${i}"` : "";
   return `<div class="row${playing}${playlistId != null ? " with-grip" : ""}" data-action="play" data-list="${key}" data-index="${i}" data-track="${t.id}"${playlistId != null ? " data-reorder-item" : ""}>
     ${coverHTML(t)}
-    <div style="min-width:0"><div class="row-title">${esc(t.title)}</div><div class="row-sub">${esc(t.artist)}</div></div>
+    <div style="min-width:0"><div class="row-title">${esc(t.title)}</div><div class="row-sub">${t.provisional ? '<span class="provisional">Provisoire</span>' : ""}${esc(t.artist)}</div></div>
     <button class="icon-btn" data-action="menu" data-track="${t.id}"${pl} aria-label="Plus d'options">${icon("more")}</button>
     ${playlistId != null ? gripHTML() : ""}
   </div>`;
@@ -395,15 +415,10 @@ VIEWS.duplicates = () => {
   return html;
 };
 
-// --- Recherche YouTube (faite par le PC) ---
+// --- Recherche YouTube (faite par le telephone, meme loin du PC) ---
 
 VIEWS.search = () => {
-  let html = pageHead("Rechercher", "Sur YouTube, via Audora sur ton PC");
-  if (!S.lib.pc) {
-    return html + `<div class="empty"><h2>Associe d'abord ton PC</h2>
-      <p>La recherche et le téléchargement sont faits par Audora sur ton PC, puis la musique arrive sur ton téléphone.</p>
-      <button class="btn primary" data-action="tab" data-view="settings">Ouvrir les réglages</button></div>`;
-  }
+  let html = pageHead("Rechercher", "Sur YouTube, directement depuis ton téléphone");
   html += `<form class="search-form" id="search-form"><input class="filter" id="search-input" type="search" enterkeyhint="search"
       placeholder="Artiste, titre…" value="${esc(S.search.query)}"><button class="btn primary" type="submit" aria-label="Rechercher">${icon("search")}</button></form>
     <div id="yt-results"></div>`;
@@ -426,15 +441,17 @@ async function runSearch(query) {
   Object.assign(S.search, { query, results: null, loading: true, error: null, details: {} });
   renderResults();
   try {
-    const data = await pc("GET", `/sync/search?q=${encodeURIComponent(query)}`);
+    const data = await yt("ytSearch", query);
     if (S.search.query !== query) return;
-    S.search.results = data.results || [];
+    S.search.results = (data.results || []).map(cleanResult);
     S.search.loading = false;
     renderResults();
     const ids = S.search.results.map((r) => r.id).join(",");
-    if (ids) {
-      const details = await pc("GET", `/sync/details?ids=${ids}`);
-      if (S.search.query === query) { S.search.details = details.details || {}; renderResults(); }
+    if (ids && S.lib.pc) {
+      // A la maison, le PC ajoute l'annee de sortie (sinon tant pis).
+      pc("GET", `/sync/details?ids=${ids}`).then((details) => {
+        if (S.search.query === query) { S.search.details = details.details || {}; renderResults(); }
+      }).catch(() => {});
     }
   } catch (e) {
     if (S.search.query !== query) return;
@@ -450,7 +467,10 @@ function renderResults() {
   const s = S.search;
   if (s.loading) { box.innerHTML = `<p class="muted">Recherche…</p>`; return; }
   if (s.error) { box.innerHTML = `<p class="yt-status error">${esc(s.error)}</p>`; return; }
-  if (!s.results) { box.innerHTML = `<p class="hint">Touche une miniature pour écouter un aperçu, puis télécharge : la musique arrive sur ton téléphone dès qu'elle est prête.</p>`; return; }
+  if (!s.results) {
+    box.innerHTML = `<p class="hint">Touche une miniature pour écouter un aperçu, puis télécharge : la musique s'écoute tout de suite, même loin de chez toi.${S.lib.pc ? " De retour à la maison, ton PC la remplace par sa version en qualité maximale (blancs coupés, pochette, paroles)." : ""}</p>`;
+    return;
+  }
   if (!s.results.length) { box.innerHTML = `<p class="muted">Aucun résultat.</p>`; return; }
   box.innerHTML = s.results.map(resultHTML).join("");
 }
@@ -458,11 +478,11 @@ function renderResults() {
 function resultHTML(r) {
   const year = S.search.details?.[r.id]?.year;
   const job = S.jobs[r.id];
-  const onPhone = r.on_phone || S.lib.tracks.some((t) => t.source_id === r.id) || job?.arrived;
+  const onPhone = S.lib.tracks.some((t) => t.source_id === r.id);
   const previewing = preview.id === r.id;
   let action;
   if (onPhone) action = `<span class="tag" aria-label="Sur le téléphone">${icon("check")}</span>`;
-  else if (job && job.status !== "error") action = `<span class="tag"><span class="spinner" style="border-color:var(--line);border-top-color:var(--accent)"></span></span>`;
+  else if (job && job.status === "downloading") action = `<span class="tag"><span class="spinner" style="border-color:var(--line);border-top-color:var(--accent)"></span></span>`;
   else action = `<button class="icon-btn accent" data-action="yt-download" data-id="${esc(r.id)}" aria-label="Télécharger sur le téléphone">${icon("download")}</button>`;
   let status = "";
   if (job && !onPhone) status = `<div class="yt-status${job.status === "error" ? " error" : ""}">${esc(jobText(job))}</div>`;
@@ -478,32 +498,21 @@ function resultHTML(r) {
 
 function jobText(job) {
   if (job.status === "error") return job.error || "Échec du téléchargement";
-  if (job.status === "waiting") return "En attente du PC : envoyé à la prochaine synchro";
-  if (job.status === "queued") return "En attente sur le PC…";
-  if (job.status === "done") return "Prêt, transfert vers le téléphone…";
-  return `Téléchargement sur le PC… ${Math.round((job.progress || 0) * 100)} %`;
+  return job.progress ? `Téléchargement… ${Math.round(job.progress * 100)} %` : "Préparation…";
 }
 
-// Suivi des téléchargements demandés au PC ; quand l'un est fini, on synchronise.
-let jobsTimer = null;
-function watchJobs() {
-  if (jobsTimer) return;
-  jobsTimer = setInterval(async () => {
-    const active = Object.values(S.jobs).filter((j) => !j.arrived && j.status !== "error");
-    if (!active.length) { clearInterval(jobsTimer); jobsTimer = null; return; }
-    try {
-      const data = await pc("GET", "/sync/downloads");
-      let finished = false;
-      for (const j of data.jobs || []) {
-        const vid = (j.url || "").split("v=")[1];
-        if (!vid || !S.jobs[vid] || S.jobs[vid].arrived) continue;
-        if (S.jobs[vid].status !== "done" && j.status === "done") finished = true;
-        S.jobs[vid] = { ...S.jobs[vid], ...j };
-      }
-      if (finished) startSync(true);
-      if (S.view.name === "search") renderResults();
-    } catch { /* PC momentanément injoignable : on réessaie */ }
-  }, 2500);
+/** Avancement d'un telechargement sur le telephone (evenement "ytdl"). */
+function onPhoneDownload(e) {
+  S.jobs[e.id] = { ...(S.jobs[e.id] || {}), ...e };
+  if (e.status === "done") {
+    loadLibrary();
+    const r = (S.search.results || []).find((x) => x.id === e.id);
+    toast(`${r ? r.title : "Musique"} : prête à écouter`);
+    if (S.lib.pc && S.lib.auto_sync !== false) startSync(true);  // a la maison : le PC s'en occupe tout de suite
+  } else if (e.status === "error") {
+    toast(e.error || "Téléchargement impossible", "error");
+  }
+  if (S.view.name === "search") renderResults();
 }
 
 // --- Aperçu (30 secondes, sans télécharger) ---
@@ -529,7 +538,7 @@ async function startPreview(id) {
   Object.assign(preview, { id, loading: true });
   renderResults();
   try {
-    const data = await pc("GET", `/sync/stream/${encodeURIComponent(id)}`);
+    const data = await yt("ytStream", id);
     if (preview.id !== id) return;
     const start = r.duration ? Math.min(r.duration * 0.3, Math.max(0, r.duration - PREVIEW_SECONDS)) : 0;
     previewAudio.src = data.url;
@@ -622,6 +631,10 @@ VIEWS.settings = () => {
   }
   html += `<button class="btn danger block" data-action="remove-all" style="margin-top:10px" ${S.lib.tracks.length ? "" : "disabled"}>${icon("trash")}Supprimer toutes les musiques</button>
     <p class="hint" style="margin-top:8px">Supprime du téléphone toutes les musiques reçues d'Audora. Elles restent sur ton PC.</p></section>`;
+  html += `<section class="settings-section"><h2>À propos</h2>
+    <p class="hint">Audora pour Android est un logiciel libre (licence GPL v3). La recherche et le téléchargement sur le téléphone
+      utilisent NewPipe Extractor (GPL v3). Code source :</p>
+    <button class="btn block" data-action="open-source">github.com/MisterTyope/Audora</button></section>`;
   return html;
 };
 
@@ -896,8 +909,9 @@ function trackMenu(id, playlistId = null, pindex = null) {
     <button class="item" data-action="play-next" data-track="${id}">${icon("play-next")}Lire ensuite</button>
     <button class="item" data-action="add-queue" data-track="${id}">${icon("list-plus")}Ajouter à la file d'attente</button>
     <button class="item" data-action="radio" data-track="${id}">${icon("radio")}Lancer une radio</button>
-    <button class="item" data-action="open-ringtone" data-track="${id}">${icon("moon")}Créer une sonnerie…</button>
-    <button class="item" data-action="pick-playlist" data-track="${id}">${icon("plus")}Ajouter à une playlist…</button>
+    ${t.provisional ? `<p class="note">Téléchargé sur le téléphone. À la prochaine synchro avec le PC, il sera remplacé par sa version en qualité maximale (blancs coupés, pochette, paroles) : tu pourras alors l'ajouter à une playlist ou en faire une sonnerie.</p>`
+      : `<button class="item" data-action="open-ringtone" data-track="${id}">${icon("moon")}Créer une sonnerie…</button>
+    <button class="item" data-action="pick-playlist" data-track="${id}">${icon("plus")}Ajouter à une playlist…</button>`}
     ${playlistId != null ? `<button class="item" data-action="playlist-remove-track" data-id="${playlistId}" data-pindex="${pindex}">${icon("close")}Retirer de cette playlist</button>` : ""}
     <button class="item" data-action="goto-artist" data-artist="${esc(t.artist)}">${icon("user")}Aller à l'artiste</button>
     ${t.direct ? `<button class="item danger" data-action="remove" data-track="${id}">${icon("trash")}Retirer du téléphone</button>`
@@ -1009,28 +1023,14 @@ const ACTIONS = {
     if (!q.hidden) renderQueue();
   },
   "yt-preview": (el) => (preview.id === el.dataset.id ? stopPreview() : startPreview(el.dataset.id)),
-  "yt-download": async (el) => {
+  "yt-download": (el) => {
     const r = (S.search.results || []).find((x) => x.id === el.dataset.id);
     if (!r) return;
-    S.jobs[r.id] = { status: "queued" };
+    S.jobs[r.id] = { status: "downloading", progress: 0 };
     renderResults();
-    try {
-      const data = await pc("POST", "/sync/download", { id: r.id, title: r.raw_title || r.title, thumb: r.thumb });
-      S.jobs[r.id] = { ...data.job };
-      if (data.job.status === "done") startSync(true); else watchJobs();
-      renderResults();
-    } catch (e) {
-      if (/injoignable|introuvable/i.test(e.message)) {
-        A.queueDownload(r.id, r.raw_title || r.title, r.thumb || "");
-        S.jobs[r.id] = { status: "waiting" };
-        loadLibrary();
-        toast("PC injoignable : envoyé dès la prochaine synchro");
-      } else {
-        S.jobs[r.id] = { status: "error", error: e.message };
-      }
-      renderResults();
-    }
+    A.ytDownload(r.id, r.title, r.artist, r.raw_title || r.title, r.thumb || "");
   },
+  "open-source": () => A.openUrl("https://github.com/MisterTyope/Audora"),
   "install-update": () => { const apk = updateAvailable(); if (apk) { A.openUrl(apk.url); toast("Téléchargement de la mise à jour…"); } },
   "battery-exempt": () => A.requestBatteryExemption(),
   "hide-battery-banner": () => { S.batteryBannerHidden = true; refresh(); },
@@ -1212,6 +1212,8 @@ window.onNative = (name, data) => {
       refresh();
       if (S.lib.auto_sync !== false) startSync(true);
       break;
+    case "ytdl": onPhoneDownload(data || {}); break;
+    case "yt":
     case "pc": {
       const req = pending.get(data.id);
       if (!req) break;
@@ -1229,9 +1231,6 @@ window.onNative = (name, data) => {
       S.syncing = false;
       const received = S.syncDone;
       loadLibrary();
-      for (const [vid, job] of Object.entries(S.jobs)) {
-        if (job.status === "done" && S.lib.tracks.some((t) => t.source_id === vid)) job.arrived = true;
-      }
       if (!data.ok) {
         S.syncMsg = data.message || "La synchro a échoué.";
         if (!S.syncSilent) toast(S.syncMsg, "error");

@@ -387,6 +387,56 @@ public class Library {
         save();
     }
 
+    // --- Titres telecharges directement sur le telephone ("provisoires") ---
+    // Numeros negatifs (jamais ceux du PC). A la synchro, le PC les telecharge a son tour en
+    // qualite maximale ; quand sa version arrive, elle remplace la provisoire (ecoutes gardees).
+
+    public synchronized int nextLocalId() {
+        int id = Math.min(-1, data.optInt("next_local_id", -1));
+        put("next_local_id", id - 1);
+        save();
+        return id;
+    }
+
+    public synchronized void addLocalTrack(JSONObject track) {
+        tracks().put(track);
+        save();
+    }
+
+    /** Titres provisoires pas encore demandes au PC. */
+    public synchronized List<JSONObject> provisionalToSend() {
+        List<JSONObject> list = new ArrayList<>();
+        JSONArray tracks = tracks();
+        for (int i = 0; i < tracks.length(); i++) {
+            JSONObject t = tracks.optJSONObject(i);
+            if (t != null && t.optBoolean("provisional") && !t.optBoolean("sent")) list.add(t);
+        }
+        return list;
+    }
+
+    public synchronized void markSent(int id) {
+        JSONObject t = track(id);
+        if (t == null) return;
+        try {
+            t.put("sent", true);
+        } catch (JSONException ignored) {
+        }
+        save();
+    }
+
+    /** La version du PC remplace la provisoire : ses ecoutes passent au vrai titre (et au PC). */
+    public synchronized void movePlays(int fromId, int toId) {
+        JSONObject plays = data.optJSONObject("plays");
+        int count = plays.optInt(String.valueOf(fromId));
+        plays.remove(String.valueOf(fromId));
+        if (count > 0) {
+            try {
+                plays.put(String.valueOf(toId), plays.optInt(String.valueOf(toId)) + count);
+            } catch (JSONException ignored) {
+            }
+        }
+    }
+
     /** "Retirer du telephone" depuis l'appli : supprime le fichier et previent le PC a la prochaine synchro. */
     public synchronized void removeTrack(int id) {
         JSONArray tracks = tracks();
@@ -403,7 +453,7 @@ public class Library {
         }
         try {
             data.put("tracks", kept);
-            data.optJSONArray("removed").put(id);
+            if (id > 0) data.optJSONArray("removed").put(id);  // un titre provisoire, le PC ne le connait pas
         } catch (JSONException ignored) {
         }
         save();
