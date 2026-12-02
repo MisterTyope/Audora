@@ -91,7 +91,7 @@ public final class AppUpdater {
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 if ("Audora.apk".equals(a.optString("name"))) apkUrl = a.optString("browser_download_url");
-                if ("Audora.apk.json".equals(a.optString("name"))) infoUrl = a.optString("browser_download_url");
+                if ("Audora.json".equals(a.optString("name"))) infoUrl = a.optString("browser_download_url");
             }
             if (apkUrl != null && infoUrl != null) {
                 JSONObject info = new JSONObject(new String(fetch(infoUrl), "UTF-8"));
