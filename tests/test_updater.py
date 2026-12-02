@@ -70,3 +70,15 @@ def test_installateur_abime_refuse(fake_github):
     with pytest.raises(ValueError):
         u.install(lambda: None)
     assert not launched  # rien n'est lance
+
+
+def test_version_trouvee_retenue_apres_redemarrage(fake_github, monkeypatch, tmp_path):
+    monkeypatch.setattr(updater, "STATE", str(tmp_path / "etat.json"))
+    found = []
+    u = updater.Updater(found.append)
+    u._check()
+    assert u.available["version"] == "9.0.0" and len(found) == 1
+    u._check()  # moins de 6 h apres : pas de nouvelle demande, pas de 2e alerte
+    assert len(found) == 1
+    again = updater.Updater(found.append)  # Audora relance
+    assert again.available["version"] == "9.0.0"

@@ -22,6 +22,8 @@
 
   --sidebar-w: 236px;
   --titlebar-h: 56px;
+  --updatebar-h: 0px;  /* 24px quand une mise a jour est proposee */
+  --top-h: calc(var(--titlebar-h) + var(--updatebar-h));
   --player-h: 88px;
   --queue-w: 340px;
   --radius-s: 6px;
@@ -77,8 +79,8 @@ svg.ico.filled { fill: currentColor; stroke: none; }
   position: relative; z-index: 1;
   display: grid;
   grid-template-columns: var(--sidebar-w) 1fr auto;
-  height: calc(100vh - var(--player-h) - var(--titlebar-h));
-  margin-top: var(--titlebar-h);
+  height: calc(100vh - var(--player-h) - var(--top-h));
+  margin-top: var(--top-h);
 }
 
 .sidebar {
@@ -526,7 +528,7 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 /* ---------- Lecture en cours (plein écran) ---------- */
 
 .nowplaying {
-  position: fixed; inset: var(--titlebar-h) 0 var(--player-h) 0; z-index: 25; overflow: hidden;
+  position: fixed; inset: var(--top-h) 0 var(--player-h) 0; z-index: 25; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
   background: var(--bg);
   animation: rise .28s cubic-bezier(.2, .8, .2, 1);
@@ -623,3 +625,18 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Barre fine : mise a jour disponible ---------- */
+:root.has-update { --updatebar-h: 24px; }
+.update-bar {
+  position: fixed; top: var(--titlebar-h); left: 0; right: 0; z-index: 39; height: var(--updatebar-h);
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  font: 500 12px var(--font-body); color: var(--text-2);
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg));
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+}
+.update-bar[hidden] { display: none; }
+.update-bar strong { color: var(--text); font-weight: 600; }
+.update-bar button { font: 600 12px var(--font-body); color: var(--accent); padding: 2px 6px; border-radius: 6px; }
+.update-bar button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.update-bar button.later { color: var(--text-3); font-weight: 500; }

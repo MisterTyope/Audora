@@ -18,3 +18,6 @@ vendor/
 
 # Mot de passe de la cle de signature Android
 android/keystore-pass.txt
+
+# Donnees de la copie de test (copie de la bibliotheque)
+devtools/testdata/

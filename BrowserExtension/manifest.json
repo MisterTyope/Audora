@@ -2,6 +2,7 @@
   "manifest_version": 3,
   "name": "Audora - Bouton rapide",
   "version": "1.2",
+  "homepage_url": "https://github.com/MisterTyope/Audora",
   "description": "Ajoute des boutons Telecharger MP4/MP3 sur les pages YouTube, relies a l'application Audora installee sur ce PC.",
   "host_permissions": [
     "http://127.0.0.1:47935/*"

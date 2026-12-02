@@ -108,6 +108,7 @@ async function init() {
   S.engine = state.engine;
   S.tools = state.tools || { ffmpeg: true, node: true };
   S.app = state.app;
+  renderUpdateBar();
   S.genres = state.genres || [];
   S.phone = state.phone || {};
   setVolumePosition(gainToPosition(typeof S.config.volume === "number" ? S.config.volume : 0.8), { save: false });

@@ -159,6 +159,8 @@ const ACTIONS = {
   "dl-clear": async () => { S.downloads = await api("clear_downloads"); renderDlList(); updateBadge(); },
 
   "open-library": () => api("open_library_folder"),
+  "hide-update-bar": () => { S.updateBarHidden = true; renderUpdateBar(); },
+  "open-project": (el) => api("open_project_page", el.dataset.which),
   "check-app-update": async () => {
     await api("check_app_update");
     toast("Recherche d'une nouvelle version…");

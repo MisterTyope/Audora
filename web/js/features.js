@@ -111,15 +111,31 @@ function appSettingHTML() {
   return `<div class="setting-text"><div class="setting-name">Audora ${esc(a.version || "")}</div>
       <div class="setting-value">${a.available ? `<strong>La version ${esc(a.available)} est disponible.</strong> Audora se fermera le temps de l'installer, puis se relancera.`
         : a.updates ? "Audora vérifie chaque jour s'il existe une nouvelle version." : "Mises à jour automatiques non activées pour cette copie d'Audora."}</div></div>
-    ${a.available ? `<button class="btn small primary" data-action="install-app-update">Installer</button>`
-      : a.updates ? `<button class="btn small" data-action="check-app-update">Vérifier</button>` : ""}`;
+    <div class="actions">${a.available ? `<button class="btn small primary" data-action="install-app-update">Installer</button>`
+      : a.updates ? `<button class="btn small" data-action="check-app-update">Vérifier</button>` : ""}
+      ${a.updates ? `<button class="btn small" data-action="open-project" data-which="projet">GitHub</button>
+      <button class="btn small" data-action="open-project" data-which="versions">Versions</button>` : ""}</div>`;
 }
 
 function onAppUpdate(info) {
   S.app = { ...(S.app || {}), available: info.version };
   const box = $("#app-setting");
   if (box) box.innerHTML = appSettingHTML();
-  toast(`Audora ${info.version} est disponible : installe-la depuis les Réglages`);
+  renderUpdateBar();
+}
+
+/** Barre fine en haut de la fenetre quand une nouvelle version attend. */
+function renderUpdateBar() {
+  const bar = $("#update-bar");
+  const version = S.app?.available;
+  const show = !!version && !S.updateBarHidden;
+  bar.hidden = !show;
+  document.documentElement.classList.toggle("has-update", show);
+  if (show) {
+    bar.innerHTML = `<span>Audora <strong>${esc(version)}</strong> est disponible</span>
+      <button data-action="install-app-update">Installer</button>
+      <button class="later" data-action="hide-update-bar">Plus tard</button>`;
+  }
 }
 
 // ---------- Moteur YouTube (yt-dlp) ----------

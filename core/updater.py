@@ -22,7 +22,8 @@ from .version import UPDATE_REPO, VERSION
 
 log = logging.getLogger("audora")
 UPDATES_DIR = os.path.join(config.DATA_DIR, "mises-a-jour")
-CHECK_EVERY = 24 * 3600
+CHECK_EVERY = 6 * 3600  # verifie au plus toutes les 6 heures (et tant qu'Audora tourne)
+PROJECT_URL = f"https://github.com/{UPDATE_REPO}" if UPDATE_REPO else ""
 
 
 def _version_key(text):
@@ -54,30 +55,62 @@ def latest():
             "installer": assets[installer], "checksum": assets[installer + ".sha256"], "name": installer}
 
 
+STATE = os.path.join(UPDATES_DIR, "etat.json")
+
+
 class Updater:
     def __init__(self, on_available):
         self._on_available = on_available
         self.available = None
         self.installing = False
+        self._lock = threading.Lock()
+        # Derniere verification : la version trouvee reste proposee au lancement suivant.
+        try:
+            with open(STATE, encoding="utf-8") as f:
+                saved = json.load(f)
+            info = saved.get("available")
+            if info and _version_key(info.get("version")) > _version_key(VERSION):
+                self.available = info
+        except (OSError, ValueError):
+            pass
+
+    def _check(self, force=False):
+        with self._lock:
+            try:
+                with open(STATE, encoding="utf-8") as f:
+                    checked = json.load(f).get("checked", 0)
+            except (OSError, ValueError):
+                checked = 0
+            if not force and time.time() - checked < CHECK_EVERY:
+                return
+            try:
+                found = latest()
+            except Exception as exc:
+                log.warning("Verification des mises a jour impossible : %s", exc)
+                return
+            os.makedirs(UPDATES_DIR, exist_ok=True)
+            with open(STATE, "w", encoding="utf-8") as f:
+                json.dump({"checked": time.time(), "available": found}, f)
+            new = found and (not self.available or self.available.get("version") != found["version"])
+            self.available = found
+        if new:
+            self._on_available(found)
 
     def check_in_background(self, force=False):
+        if enabled():
+            threading.Thread(target=self._check, args=(force,), daemon=True, name="mise-a-jour").start()
+
+    def start_periodic(self):
+        """Verifie au lancement puis regulierement : Audora reste souvent ouvert des jours entiers."""
         if not enabled():
             return
 
-        def run():
-            stamp = os.path.join(UPDATES_DIR, "derniere-verification")
-            try:
-                if not force and os.path.exists(stamp) and time.time() - os.path.getmtime(stamp) < CHECK_EVERY:
-                    return
-                os.makedirs(UPDATES_DIR, exist_ok=True)
-                self.available = latest()
-                open(stamp, "w").close()
-                if self.available:
-                    self._on_available(self.available)
-            except Exception as exc:
-                log.warning("Verification des mises a jour impossible : %s", exc)
+        def loop():
+            while True:
+                self._check()
+                time.sleep(3600)
 
-        threading.Thread(target=run, daemon=True, name="mise-a-jour").start()
+        threading.Thread(target=loop, daemon=True, name="mise-a-jour").start()
 
     def install(self, quit_app):
         """Telecharge, verifie et lance l'installateur, puis ferme Audora."""

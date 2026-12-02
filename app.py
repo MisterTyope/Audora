@@ -171,6 +171,12 @@ class Api:
     def log_js_error(self, message):
         journal.log.error("Interface : %s", str(message)[:2000])
 
+    def open_project_page(self, which="projet"):
+        """Page du projet sur GitHub (seules ces adresses peuvent etre ouvertes d'ici)."""
+        from core.updater import PROJECT_URL
+        if PROJECT_URL:
+            os.startfile(PROJECT_URL + ("/releases" if which == "versions" else ""))
+
     def check_app_update(self):
         self._app.updater.check_in_background(force=True)
 
@@ -416,7 +422,7 @@ class App:
         self.loudness = LoudnessAnalyzer(self.library, lambda: self.emit("library_changed"))
         self.lyrics = LyricsFinder(self.library, lambda: None)
         self.trimmer = LibraryTrimmer(self.library, self.emit, _move_to_recycle_bin)
-        self.updater = Updater(lambda info: self.emit("app_update", {"version": info["version"], "notes": info["notes"]}))
+        self.updater = Updater(self._on_update_found)
 
     # --- Communication avec l'interface ---
 
@@ -606,7 +612,17 @@ class App:
         self.lyrics.start()
         engine.check_for_update(self.on_engine_update)
         journal.start_daily_backups(config.DB_PATH)
-        self.updater.check_in_background()
+        self.updater.start_periodic()
+
+    def _on_update_found(self, info):
+        self.emit("app_update", {"version": info["version"], "notes": info["notes"]})
+        # Notification Windows, une seule fois par version (utile quand Audora est cache pres de l'horloge).
+        if self.config.get("update_notified") != info["version"] and self._tray is not None:
+            self.config.set("update_notified", info["version"])
+            try:
+                self._tray.notify(f"Audora {info['version']} est disponible. Ouvre Audora pour l'installer.", APP_TITLE)
+            except Exception:
+                pass
 
     def on_engine_update(self):
         self.emit("engine", engine.status())
