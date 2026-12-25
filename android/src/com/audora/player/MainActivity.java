@@ -779,5 +779,12 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         public String deviceName() {
             return SyncManager.deviceName();
         }
+
+        /** Marque du telephone (certaines coupent les applis en arriere-plan plus que d'autres). */
+        @JavascriptInterface
+        public String manufacturer() {
+            String brand = Build.MANUFACTURER == null ? "" : Build.MANUFACTURER;
+            return brand.toLowerCase(java.util.Locale.ROOT);
+        }
     }
 }

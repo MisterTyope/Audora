@@ -207,6 +207,9 @@ function hashStr(str) {
   for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) | 0;
   return Math.abs(h);
 }
+/** Editions "N" de Windows sans Media Feature Pack : ni AAC/m4a ni videos MP4. */
+const MEDIA_PACK_MSG = "Windows ne sait pas lire ce format : installe le « Media Feature Pack » (Paramètres › Applications › Fonctionnalités facultatives), puis relance Audora.";
+
 const coverUrl = (t) => (t.remote ? t.thumb : `/cover/${t.id}?v=${Math.floor(t.added_at || 0)}`);  // remote : titre d'une seance d'ecoute
 
 function coverHTML(t, cls = "", extra = "") {

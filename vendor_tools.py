@@ -2,6 +2,8 @@
 
 - ffmpeg.exe et ffprobe.exe : conversion en MP3, decoupe des blancs, mesure du volume ;
 - node.exe : moteur JavaScript dont YouTube a besoin pour donner tous ses formats.
+- MicrosoftEdgeWebview2Setup.exe (vendor\\webview2) : petit installateur de Microsoft, lance par
+  l'installateur d'Audora seulement si WebView2 (qui affiche l'interface) manque sur le PC.
 
 Ainsi Audora fonctionne sur n'importe quel PC, meme sans ces programmes installes.
 On prend ceux de ce PC (installes par Chocolatey, winget ou a la main), en evitant les
@@ -12,7 +14,9 @@ Lance par build.bat avant PyInstaller.
 import glob
 import os
 import shutil
+import subprocess
 import sys
+import urllib.request
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "vendor", "bin")
@@ -47,8 +51,35 @@ def _license(binary, family):
             return
 
 
+WEBVIEW2_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"  # installateur "Evergreen" officiel
+WEBVIEW2 = os.path.join(ROOT, "vendor", "webview2", "MicrosoftEdgeWebview2Setup.exe")
+
+
+def _webview2_bootstrapper():
+    """Telecharge l'installateur WebView2 de Microsoft (une fois) et verifie qu'il est signe par Microsoft."""
+    if not os.path.exists(WEBVIEW2):
+        os.makedirs(os.path.dirname(WEBVIEW2), exist_ok=True)
+        try:
+            import certifi  # meme reglage que l'appli (voir core/config.py)
+            os.environ.setdefault("SSL_CERT_FILE", certifi.where())
+        except ImportError:
+            pass
+        with urllib.request.urlopen(WEBVIEW2_URL, timeout=120) as response, open(WEBVIEW2 + ".part", "wb") as f:
+            f.write(response.read())
+        os.replace(WEBVIEW2 + ".part", WEBVIEW2)
+    check = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            f"$s = Get-AuthenticodeSignature '{WEBVIEW2}'; \"$($s.Status)|$($s.SignerCertificate.Subject)\""],
+                           capture_output=True, text=True)
+    status = check.stdout.strip()
+    if not status.startswith("Valid|") or "O=Microsoft Corporation" not in status:
+        os.remove(WEBVIEW2)
+        raise RuntimeError(f"Installateur WebView2 non signe par Microsoft ({status}) : supprime, relance build.bat.")
+    print(f"webview2 {WEBVIEW2}")
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
+    _webview2_bootstrapper()
     missing = []
     for name, family in (("ffmpeg", "ffmpeg"), ("ffprobe", "ffmpeg"), ("node", "node")):
         found = _candidates(name)

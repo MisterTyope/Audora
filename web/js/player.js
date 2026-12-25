@@ -656,7 +656,11 @@ function bindPlayer() {
   media.addEventListener("error", () => {
     if (!media.getAttribute("src")) return;
     errorStreak++;
-    if (currentTrack()?.remote) { toast("Le titre de la séance ne se lit pas pour le moment.", "error"); return; }
+    if (currentTrack()?.remote) { toast(S.tools?.media === false ? MEDIA_PACK_MSG : "Le titre de la séance ne se lit pas pour le moment.", "error"); return; }
+    if (S.tools?.media === false && (currentTrack()?.kind === "video" || /\.m4a$/i.test(currentTrack()?.path || ""))) {
+      toast(MEDIA_PACK_MSG, "error");
+      return;
+    }
     toast("Impossible de lire ce fichier : il a peut-être été déplacé ou supprimé.", "error");
     if (errorStreak < 3 && S.qi < S.queue.length - 1) next(true);
   });

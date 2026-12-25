@@ -109,6 +109,44 @@ def _read_clipboard_text():
         user32.CloseClipboard()
 
 
+_WEBVIEW2_KEY = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
+def _webview2_installed():
+    """WebView2 (le moteur d'affichage de Microsoft) est-il installe ? Deja dans Windows 11
+    et presque tous les Windows 10 ; l'installateur d'Audora l'ajoute sinon."""
+    if sys.platform != "win32":
+        return True
+    import winreg
+    for root, key in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\" + _WEBVIEW2_KEY),
+                      (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\" + _WEBVIEW2_KEY),
+                      (winreg.HKEY_CURRENT_USER, "Software\\" + _WEBVIEW2_KEY)):
+        try:
+            with winreg.OpenKey(root, key) as k:
+                version = winreg.QueryValueEx(k, "pv")[0]
+            if version and version != "0.0.0.0":
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _explain_missing_webview2():
+    journal.log.error("WebView2 absent : interface impossible a afficher")
+    text = ("Audora a besoin de « WebView2 », un composant gratuit de Microsoft qui affiche son interface "
+            "(il est deja dans Windows 11 et presque tous les Windows 10).\n\n"
+            "Clique sur OK pour ouvrir la page de Microsoft, installe « Evergreen Bootstrapper », puis relance Audora.")
+    if ctypes.windll.user32.MessageBoxW(None, text, "Audora", 0x40 | 0x1) == 1:  # information, OK / Annuler
+        os.startfile("https://developer.microsoft.com/microsoft-edge/webview2/")
+
+
+def _media_foundation():
+    """Lecteurs video/AAC de Windows presents ? Absents sur les editions "N" sans Media Feature Pack."""
+    if sys.platform != "win32":
+        return True
+    return os.path.exists(os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "mfplat.dll"))
+
+
 def _default_name():
     """Nom propose aux amis au depart (modifiable dans Amis) : le prenom du compte Windows."""
     import getpass
@@ -139,7 +177,7 @@ class Api:
             "phone": app.phone.state(),
             "genres": FAMILY_ORDER,
             "engine": engine.status(),
-            "tools": {"ffmpeg": bool(config.FFMPEG), "node": bool(config.NODE)},
+            "tools": {"ffmpeg": bool(config.FFMPEG), "node": bool(config.NODE), "media": _media_foundation()},
             "app": {"version": VERSION, "updates": updater_enabled(),
                     "available": (self._app.updater.available or {}).get("version"),
                     "updated_to": self._app.updated_to},
@@ -832,6 +870,9 @@ class App:
     # --- Lancement ---
 
     def run(self):
+        if not _webview2_installed():
+            _explain_missing_webview2()
+            return
         server = start_server(self, config.BRIDGE_PORT)
         if server is None:
             # Deja ouvert : on l'affiche (sauf au demarrage du PC, ou on reste discret).

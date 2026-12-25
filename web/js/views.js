@@ -388,7 +388,7 @@ async function startPreview(id, info = null) {
     previewState.stopAt = start + PREVIEW_SECONDS;
     renderPreviewTargets();
   } catch (e) {
-    if (previewState.id === id) { stopPreview(); toast(`Aperçu impossible : ${errMsg(e)}`, "error"); }
+    if (previewState.id === id) { stopPreview(); toast(S.tools?.media === false ? MEDIA_PACK_MSG : `Aperçu impossible : ${errMsg(e)}`, "error"); }
   }
 }
 

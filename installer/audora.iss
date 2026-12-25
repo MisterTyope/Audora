@@ -22,6 +22,10 @@ DefaultGroupName=Audora
 DisableProgramGroupPage=yes
 DisableDirPage=yes
 PrivilegesRequired=lowest
+; Windows 10 version 1809 (2018) ou plus recent, 64 bits (les PC ARM sous Windows 11 aussi, en emulation).
+MinVersion=10.0.17763
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=Audora-Setup-{#AppVersion}
 SetupIconFile=..\icon.ico
@@ -58,6 +62,8 @@ Source: "..\dist\Audora\_internal\bin\ffprobe.exe"; DestDir: "{app}\_internal\bi
 Source: "..\dist\Audora\_internal\bin\LICENCE-ffmpeg.txt"; DestDir: "{app}\_internal\bin"; Flags: ignoreversion; Components: ffmpeg
 Source: "..\dist\Audora\_internal\bin\node.exe"; DestDir: "{app}\_internal\bin"; Flags: ignoreversion; Components: node
 Source: "..\dist\Audora\_internal\bin\LICENCE-node.txt"; DestDir: "{app}\_internal\bin"; Flags: ignoreversion; Components: node
+; WebView2 (affiche l'interface d'Audora) : deja dans Windows 11 et presque tous les Windows 10 ; sinon on l'installe.
+Source: "..\vendor\webview2\MicrosoftEdgeWebview2Setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Check: NeedsWebView2
 
 [InstallDelete]
 ; Les anciens fichiers de l'application sont remplaces en entier (jamais les donnees).
@@ -68,6 +74,7 @@ Name: "{group}\Audora"; Filename: "{app}\Audora.exe"; AppUserModelID: "Audora.Mu
 Name: "{userdesktop}\Audora"; Filename: "{app}\Audora.exe"; AppUserModelID: "Audora.MusicPlayer"; Tasks: desktopicon
 
 [Run]
+Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Installation de WebView2 (composant d'affichage de Microsoft)…"; Flags: waituntilterminated; Check: NeedsWebView2
 ; Mise a jour automatique : Audora est relance reduit pres de l'horloge ("--startup", passe par /audoraargs=...).
 Filename: "{app}\Audora.exe"; Parameters: "{param:audoraargs|}"; Description: "Lancer Audora"; Flags: nowait postinstall
 
@@ -107,6 +114,25 @@ begin
     Sleep(500);
     Tries := Tries + 1;
   end;
+end;
+
+// --- WebView2 (affiche l'interface) present sur ce PC ? ---
+function WebView2Version(const Root: Integer; const Key: String): String;
+begin
+  if not RegQueryStringValue(Root, Key, 'pv', Result) then
+    Result := '';
+end;
+
+function NeedsWebView2: Boolean;
+var
+  Version: String;
+begin
+  Version := WebView2Version(HKLM, 'SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}');
+  if (Version = '') or (Version = '0.0.0.0') then
+    Version := WebView2Version(HKLM, 'SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}');
+  if (Version = '') or (Version = '0.0.0.0') then
+    Version := WebView2Version(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}');
+  Result := (Version = '') or (Version = '0.0.0.0');
 end;
 
 // --- ffmpeg et Node.js deja presents sur ce PC ? ---

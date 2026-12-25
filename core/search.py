@@ -103,7 +103,8 @@ def _year(info):
 
 
 def _full_info(video_id):
-    opts = {**_BASE_OPTS, "noplaylist": True, "format": "bestaudio[ext=m4a]/bestaudio/best"}
+    # Opus d'abord (lu par la fenetre meme sans les lecteurs de Windows, voir _PREVIEW_ITAGS), sinon m4a.
+    opts = {**_BASE_OPTS, "noplaylist": True, "format": "bestaudio[acodec=opus]/bestaudio[ext=m4a]/bestaudio/best"}
     with YoutubeDL(opts) as ydl:
         return ydl.extract_info(f"https://www.youtube.com/watch?v={video_id}", download=False)
 
@@ -174,8 +175,9 @@ def _link_works(url, headers):
         return False
 
 
-# Formats audio a essayer, du meilleur pour l'apercu au moins bon (m4a d'abord : lu partout).
-_PREVIEW_ITAGS = ("140", "251", "250", "139", "249")
+# Formats audio a essayer, du meilleur pour l'apercu au moins bon. Opus (webm) d'abord : la fenetre
+# le lit elle-meme, meme sur les Windows "N" sans Media Feature Pack (qui ne lisent pas l'AAC/m4a).
+_PREVIEW_ITAGS = ("251", "140", "250", "249", "139")
 
 
 def stream_source(video_id, check=True):

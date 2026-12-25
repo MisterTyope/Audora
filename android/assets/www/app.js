@@ -277,7 +277,7 @@ function bannersHTML() {
       <button class="btn primary" data-action="install-update"${busy ? " disabled" : ""}>Installer</button></div>`;
   }
   if (S.batteryRestricted && !S.batteryBannerHidden) {
-    html += `<div class="banner"><div><strong>Musique coupée écran éteint ?</strong><div class="hint">Autorise Audora à ignorer l'économie de batterie.</div></div>
+    html += `<div class="banner"><div><strong>Musique coupée écran éteint ?</strong><div class="hint">Autorise Audora à ignorer l'économie de batterie.${oemTip() ? ` ${esc(oemTip())}` : ""}</div></div>
       <button class="btn" data-action="battery-exempt">Autoriser</button>
       <button class="icon-btn" data-action="hide-battery-banner" aria-label="Masquer">${icon("close")}</button></div>`;
   }
@@ -975,6 +975,22 @@ const ytThumb = (yt) => `https://i.ytimg.com/vi/${encodeURIComponent(yt)}/mqdefa
 const isGuest = () => !!SOC.state?.session && !SOC.state.session.host;
 const confirmedFriends = () => (SOC.state?.friends || []).filter((f) => f.confirmed);
 
+// Marques qui coupent les applis en arriere-plan : le reglage a changer pour garder les
+// notifications des amis et la synchro (en plus de l'economie de batterie).
+const OEM_TIPS = {
+  xiaomi: "Xiaomi : Paramètres › Applications › Audora › active « Démarrage automatique » et mets l'économie de batterie sur « Aucune restriction ».",
+  redmi: "Xiaomi : Paramètres › Applications › Audora › active « Démarrage automatique » et mets l'économie de batterie sur « Aucune restriction ».",
+  poco: "Xiaomi : Paramètres › Applications › Audora › active « Démarrage automatique » et mets l'économie de batterie sur « Aucune restriction ».",
+  huawei: "Huawei : Paramètres › Batterie › Lancement d'applications › Audora : choisis « Gérer manuellement » et coche les trois options.",
+  honor: "Honor : Paramètres › Batterie › Lancement d'applications › Audora : choisis « Gérer manuellement » et coche les trois options.",
+  samsung: "Samsung : Paramètres › Batterie › Limites d'utilisation en arrière-plan : vérifie qu'Audora n'est pas dans les « applications en veille ».",
+  oneplus: "OnePlus : Paramètres › Batterie › Optimisation de la batterie › Audora : « Ne pas optimiser ».",
+  oppo: "Oppo : Paramètres › Batterie › Audora : autorise l'activité en arrière-plan et le démarrage automatique.",
+  realme: "Realme : Paramètres › Batterie › Audora : autorise l'activité en arrière-plan et le démarrage automatique.",
+  vivo: "Vivo : Paramètres › Batterie › Consommation en arrière-plan › Audora : autorise.",
+};
+const oemTip = () => { try { return OEM_TIPS[A.manufacturer ? A.manufacturer() : ""] || ""; } catch { return ""; } };
+
 function guestBlocked() {
   if (!isGuest()) return false;
   toast(`C'est ${SOC.state.session.host_name || "l'hôte"} qui choisit la musique`);
@@ -1020,7 +1036,7 @@ VIEWS.friends = () => {
       <button class="btn small" data-action="friend-name" style="margin-left:6px">Changer</button></p>
     <div class="setting-row" style="margin-top:14px"><div><div class="label">Notifications instantanées</div>
         <div class="desc">Reçois tout de suite les musiques et invitations, même appli fermée. Android affiche alors une petite
-          notification permanente (tu peux la masquer). Sans ça : environ toutes les 15 minutes.</div></div>
+          notification permanente (tu peux la masquer). Sans ça : environ toutes les 15 minutes.${oemTip() ? `<br><b>${esc(oemTip())}</b>` : ""}</div></div>
       <button class="switch${S.lib.friends_live !== false ? " on" : ""}" data-action="toggle-friends-live" aria-label="Notifications instantanées"></button></div></section>`;
   return html;
 };
