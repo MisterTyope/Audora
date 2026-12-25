@@ -24,6 +24,7 @@ _CONTENT_TYPES = {
 }
 _EXTENSION_ORIGINS = ("chrome-extension://", "moz-extension://")
 _CHUNK = 256 * 1024
+_RANGE = 4 * 1024 * 1024  # tranche demandee a YouTube (il refuse les demandes sans fin)
 
 
 class _Server(http.server.ThreadingHTTPServer):
@@ -146,39 +147,59 @@ class _Handler(http.server.BaseHTTPRequestHandler):
             pass  # le lecteur coupe souvent la connexion quand on avance dans un morceau
 
     def _serve_preview(self, video_id):
-        """Apercu d'un resultat YouTube : Audora va chercher l'audio avec les en-tetes que YouTube
-        exige pour ce lien, et le relaie a la fenetre (avancer dans l'apercu compris)."""
+        """Son d'un titre YouTube (apercu, seance d'ecoute) : Audora va chercher l'audio avec les
+        en-tetes que YouTube exige pour ce lien, et le relaie a la fenetre (avancer compris).
+        YouTube refuse les demandes "tout a partir de X" : on lui demande des tranches bornees,
+        relayees d'un seul tenant."""
         from . import search as youtube
         try:
             url, headers = youtube.stream_source(video_id, check=False)  # deja verifie par preview_stream
         except Exception as exc:
             self._send(502, json.dumps({"error": str(exc)[:200]}).encode("utf-8"))
             return
-        headers = dict(headers)
-        if self.headers.get("Range"):
-            headers["Range"] = self.headers["Range"]
+        match = re.fullmatch(r"bytes=(\d+)-(\d*)", (self.headers.get("Range") or "bytes=0-").strip())
+        start = int(match.group(1)) if match else 0
+        last = int(match.group(2)) if match and match.group(2) else None
+
+        def fetch(first, end):
+            request = urllib.request.Request(url, headers={**headers, "Range": f"bytes={first}-{end}"})
+            return urllib.request.urlopen(request, timeout=20)
+
         try:
-            upstream = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=20)
+            upstream = fetch(start, min(last, start + _RANGE - 1) if last is not None else start + _RANGE - 1)
         except urllib.error.HTTPError as exc:
             self._send(exc.code if exc.code in (403, 404, 416) else 502)
             return
         except OSError:
             self._send(502)
             return
-        with upstream:
-            self.send_response(upstream.status)
-            for key in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges"):
-                if upstream.headers.get(key):
-                    self.send_header(key, upstream.headers[key])
-            self.send_header("Cache-Control", "no-store")
-            self.end_headers()
-            if self.command == "HEAD":
-                return
-            while True:
-                chunk = upstream.read(_CHUNK)
-                if not chunk:
-                    break
-                self.wfile.write(chunk)
+        total = re.search(r"/(\d+)$", upstream.headers.get("Content-Range") or "")
+        total = int(total.group(1)) if total else None
+        end = min(last if last is not None else (total - 1 if total else start + _RANGE - 1), (total or 1 << 62) - 1)
+        self.send_response(206 if total else upstream.status)
+        self.send_header("Content-Type", upstream.headers.get("Content-Type") or "audio/mp4")
+        self.send_header("Accept-Ranges", "bytes")
+        if total:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
+            self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command == "HEAD":
+            upstream.close()
+            return
+        pos = start
+        try:
+            while upstream is not None:
+                with upstream:
+                    while True:
+                        chunk = upstream.read(_CHUNK)
+                        if not chunk:
+                            break
+                        self.wfile.write(chunk)
+                        pos += len(chunk)
+                upstream = fetch(pos, min(end, pos + _RANGE - 1)) if total and pos <= end else None
+        except (OSError, urllib.error.URLError):
+            pass  # fenetre partie (autre titre, avance) ou reseau coupe : le lecteur redemandera
 
     def _serve_static(self, path):
         relative = "index.html" if path in ("", "/") else path.lstrip("/")

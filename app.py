@@ -71,6 +71,7 @@ from core.trim import LibraryTrimmer
 from core.updater import Updater, enabled as updater_enabled
 from core.version import VERSION
 from core.phone import PhoneSync
+from core.social import Social
 from core.server import start_server
 from core.taskbar import THUMB_ACTIONS, Taskbar
 from core.window_chrome import CustomTitleBar, enable_drag_regions, set_app_id
@@ -106,6 +107,16 @@ def _read_clipboard_text():
             kernel32.GlobalUnlock(handle)
     finally:
         user32.CloseClipboard()
+
+
+def _default_name():
+    """Nom propose aux amis au depart (modifiable dans Amis) : le prenom du compte Windows."""
+    import getpass
+    try:
+        name = getpass.getuser()
+    except Exception:
+        name = ""
+    return (name[:1].upper() + name[1:])[:40] if name else "Moi"
 
 
 class Api:
@@ -183,6 +194,73 @@ class Api:
         from core.updater import PROJECT_URL
         if PROJECT_URL:
             os.startfile(PROJECT_URL + ("/releases" if which == "versions" else ""))
+
+    # --- Amis (voir core/social.py) ---
+
+    def social_state(self):
+        return self._app.social.state()
+
+    def social_set_name(self, name):
+        return self._app.social.set_name(name)
+
+    def social_create_invite(self):
+        return self._relay_call(self._app.social.create_invite)
+
+    def social_join(self, code):
+        return self._relay_call(self._app.social.join_invite, code)
+
+    def social_remove_friend(self, fid):
+        self._app.social.remove_friend(str(fid))
+
+    def social_share(self, fids, track_id=None, yt=None, note=""):
+        """Envoie un titre de la bibliotheque (track_id) ou un resultat YouTube (yt = {...})."""
+        if track_id is not None:
+            t = self._app.library.get_track(int(track_id)) or {}
+            source = next((x.get("source_id") for x in self._app.library.list_tracks() if x["id"] == int(track_id)), None)
+            track = {"yt": source, "title": t.get("title"), "artist": t.get("artist"), "duration": t.get("duration")}
+        else:
+            track = yt or {}
+        return self._relay_call(self._app.social.share, list(fids or []), track, note)
+
+    def social_react(self, mid, value):
+        return self._relay_call(self._app.social.react, str(mid), str(value))
+
+    def social_dismiss(self, mid):
+        self._app.social.dismiss(str(mid))
+
+    def social_start_session(self, fids):
+        return self._relay_call(self._app.social.start_session, list(fids or []))
+
+    def social_invite_more(self, fids):
+        return self._relay_call(self._app.social.invite_to_session, list(fids or []))
+
+    def social_join_session(self, sid):
+        return self._relay_call(self._app.social.join_session, str(sid))
+
+    def social_leave_session(self):
+        return self._relay_call(self._app.social.leave_session)
+
+    def social_host_update(self, state):
+        try:
+            self._app.social.host_update(state or {})
+        except Exception as exc:
+            journal.log.warning("Seance : etat non transmis (%s)", exc)
+
+    def social_emoji(self, emoji):
+        try:
+            self._app.social.send_emoji(str(emoji))
+        except Exception:
+            pass
+
+    @staticmethod
+    def _relay_call(fn, *args):
+        try:
+            return fn(*args)
+        except ValueError:
+            raise
+        except Exception as exc:
+            journal.log.warning("Amis : relais injoignable (%s)", exc)
+            raise ValueError("Impossible de joindre le relais des amis : vérifie ta connexion à internet.")
 
     def check_app_update(self):
         self._app.updater.check_in_background(force=True)
@@ -474,7 +552,8 @@ class App:
         self._startup_action = startup_action
         self._jump_list_timer = None
         self.taskbar = Taskbar(APP_ID) if sys.platform == "win32" else None
-        self.phone = PhoneSync(self.library, self.config, self.emit, self.downloads)
+        self.social = Social(self.emit, self._notify_friend, default_name=_default_name())
+        self.phone = PhoneSync(self.library, self.config, self.emit, self.downloads, social=self.social)
         self.genres = GenreFinder(self.library, lambda: self.emit("library_changed"))
         self.covers = CoverFinder(self.library, lambda: self.emit("library_changed"))
         self.loudness = LoudnessAnalyzer(self.library, lambda: self.emit("library_changed"))
@@ -676,7 +755,17 @@ class App:
         engine.check_for_update(self.on_engine_update)
         journal.start_daily_backups(config.DB_PATH)
         self.updater.start_periodic()
+        self.social.start()
         threading.Thread(target=self._auto_update, daemon=True, name="mise-a-jour-auto").start()
+
+    def _notify_friend(self, text):
+        """Nouvelle d'un ami (partage, reaction, invitation) : bulle dans Audora + notification Windows."""
+        self.emit("toast", {"message": text})
+        if self._tray is not None:
+            try:
+                self._tray.notify(text, APP_TITLE)
+            except Exception:
+                pass
 
     def _idle_for_update(self):
         """Personne n'utilise Audora : ni musique, ni telechargement, ni fenetre en cours d'utilisation."""

@@ -207,7 +207,7 @@ function hashStr(str) {
   for (const c of String(str)) h = (h * 31 + c.charCodeAt(0)) | 0;
   return Math.abs(h);
 }
-const coverUrl = (t) => `/cover/${t.id}?v=${Math.floor(t.added_at || 0)}`;
+const coverUrl = (t) => (t.remote ? t.thumb : `/cover/${t.id}?v=${Math.floor(t.added_at || 0)}`);  // remote : titre d'une seance d'ecoute
 
 function coverHTML(t, cls = "", extra = "") {
   if (t && t.cover) {

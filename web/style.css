@@ -650,3 +650,48 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .update-bar button { font: 600 12px var(--font-body); color: var(--accent); padding: 2px 6px; border-radius: 6px; }
 .update-bar button:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); }
 .update-bar button.later { color: var(--text-3); font-weight: 500; }
+
+/* ---------- Amis : partages et seances d'ecoute ---------- */
+.badge.live { background: #e5484d; color: #fff; font-size: 9px; min-width: 16px; }
+.field.small { height: 32px; padding: 0 10px; font-size: 13px; width: 200px; }
+.section-title svg.ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; color: var(--accent); }
+.session-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 18px; margin-bottom: 10px; }
+.session-panel.live { border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface, var(--raise))); }
+.session-panel.invite { border: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); }
+.emoji-bar { display: flex; gap: 2px; margin-top: 8px; }
+.emoji-bar button { font-size: 18px; line-height: 1; padding: 5px 6px; border-radius: 8px; transition: transform .15s ease; }
+.emoji-bar button:hover { background: color-mix(in srgb, var(--text) 8%, transparent); transform: scale(1.15); }
+.share-list, .friend-list { display: flex; flex-direction: column; gap: 8px; }
+.share-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 12px; }
+.share-row .yt-thumb { width: 96px; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; position: relative; display: block; }
+.share-row .yt-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.share-row .yt-thumb .cover { width: 100%; height: 100%; }
+.share-row .actions { display: flex; align-items: center; gap: 4px; }
+.share-row .icon-btn.on { color: var(--accent); }
+.share-meta { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+.share-meta strong { color: var(--text-2); font-weight: 600; }
+.friend-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 12px; }
+.friend-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.friend-picks { display: flex; flex-direction: column; gap: 8px; margin: 12px 0 16px; max-height: 260px; overflow-y: auto; }
+.invite-code { font: 800 34px/1.2 var(--font-display); letter-spacing: .08em; text-align: center; padding: 18px 10px; margin: 14px 0 8px;
+  border-radius: var(--radius-m, 14px); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--text); user-select: all; }
+.session-chip { position: fixed; right: 16px; bottom: calc(var(--player-h) + 12px); z-index: 30; display: flex; align-items: center; gap: 6px;
+  padding: 4px 6px 4px 4px; border-radius: 999px; background: color-mix(in srgb, var(--bg) 85%, var(--accent));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 6px 24px rgb(0 0 0 / .35); }
+.session-chip[hidden] { display: none; }
+.session-chip-label { display: inline-flex; align-items: center; gap: 6px; font: 600 12px var(--font-body); color: var(--text);
+  padding: 6px 10px; border-radius: 999px; }
+.session-chip-label svg.ico { width: 16px; height: 16px; color: var(--accent); }
+.session-chip-label:hover { background: color-mix(in srgb, var(--text) 8%, transparent); }
+.session-chip .emoji-bar { margin: 0; }
+.session-chip .emoji-bar button { font-size: 15px; padding: 4px; }
+.emoji-pop { position: fixed; bottom: calc(var(--player-h) + 60px); z-index: 31; display: flex; flex-direction: column; align-items: center;
+  pointer-events: none; animation: emoji-rise 2.6s ease-out forwards; }
+.emoji-pop span { font-size: 34px; }
+.emoji-pop small { font: 600 11px var(--font-body); color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent);
+  padding: 1px 6px; border-radius: 6px; }
+@keyframes emoji-rise { 0% { transform: translateY(20px) scale(.6); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; }
+  100% { transform: translateY(-220px) scale(1); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .emoji-pop { animation-duration: 2.6s; animation-name: none; } }

@@ -20,6 +20,10 @@ window.onBackendEvent = (name, payload) => {
     case "phone_changed": refreshPhone(); break;
     case "toast": toast(payload?.message || ""); break;
     case "player_action": runPlayerAction(payload || {}); break;
+    case "social_changed": loadSocial(); break;
+    case "social_state": onGuestState(payload || {}); break;
+    case "social_emoji": showEmoji(payload || {}); break;
+    case "social_ended": onSessionEnded(payload || {}); break;
     case "mini":
       S.miniOpen = !!payload?.open;
       $("#btn-mini").classList.toggle("on", S.miniOpen);
@@ -110,6 +114,7 @@ async function init() {
   S.tools = state.tools || { ffmpeg: true, node: true };
   S.app = state.app;
   renderUpdateBar();
+  loadSocial();
   S.genres = state.genres || [];
   S.phone = state.phone || {};
   setVolumePosition(gainToPosition(typeof S.config.volume === "number" ? S.config.volume : 0.8), { save: false });

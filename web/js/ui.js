@@ -13,6 +13,7 @@ function openTrackMenu(trackId, x, y, ctx = {}) {
     ["queue-add", "list-plus", "Ajouter à la file d'attente"],
     t.kind !== "video" ? ["radio", "radio", "Lancer une radio"] : null,
     ["playlist-pick", "plus", "Ajouter à une playlist…"],
+    t.kind !== "video" ? ["friend-share", "send", "Envoyer à un ami…"] : null,
     S.phone?.enabled ? ((S.phone.items?.tracks || []).includes(t.id)
       ? ["phone-unsend", "phone", "Retirer du téléphone"]
       : ["phone-send", "phone", "Envoyer sur le téléphone"]) : null,
@@ -58,6 +59,7 @@ async function runMenuCommand(cmd) {
       break;
     }
     case "playlist-pick": pickPlaylist([t.id]); break;
+    case "friend-share": shareTrack(t.id); break;
     case "phone-send": await phoneToggle("track", [t.id], true); break;
     case "phone-unsend": await phoneToggle("track", [t.id], false); break;
     case "playlist-remove": {

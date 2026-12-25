@@ -357,17 +357,24 @@ function stopPreview() {
   const wasPlaying = previewState.resumeMain;
   Object.assign(previewState, { id: null, loading: false, resumeMain: false });
   if (wasPlaying) media.play().catch(() => {});
-  if (S.view.name === "search") renderYtResults();
+  renderPreviewTargets();
 }
 
-async function startPreview(id) {
-  const result = (S.search.results || []).find((r) => r.id === id);
+/** L'apercu sert dans la recherche et dans les musiques recues d'amis. */
+function renderPreviewTargets() {
+  if (S.view.name === "search") renderYtResults();
+  else if (S.view.name === "friends") refreshView();
+}
+
+async function startPreview(id, info = null) {
+  if (isGuest()) { toast("Quitte d'abord la séance d'écoute"); return; }
+  const result = info || (S.search.results || []).find((r) => r.id === id);
   if (!result) return;
   if (previewState.id) stopPreview();
   previewState.resumeMain = !media.paused;
   media.pause();
   Object.assign(previewState, { id, loading: true });
-  renderYtResults();
+  renderPreviewTargets();
   try {
     await api("preview_stream", id);  // trouve le lien (et signale une erreur clairement)
     if (previewState.id !== id) return;
@@ -379,7 +386,7 @@ async function startPreview(id) {
     await previewAudio.play();
     previewState.loading = false;
     previewState.stopAt = start + PREVIEW_SECONDS;
-    renderYtResults();
+    renderPreviewTargets();
   } catch (e) {
     if (previewState.id === id) { stopPreview(); toast(`Aperçu impossible : ${errMsg(e)}`, "error"); }
   }

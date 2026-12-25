@@ -208,10 +208,10 @@ function loadCurrent(autoplay = true, startAt = 0) {
   if (!t) return;
   cancelCrossfade();
   if (autoplay && previewState.id) { previewState.resumeMain = false; stopPreview(); }
-  media.src = `/media/${t.id}`;
+  media.src = t.remote ? t.src : `/media/${t.id}`;
   pendingSeek = startAt || 0;
   applyTrackGain();
-  if (autoplay) {
+  if (autoplay && !t.remote) {
     media.play().catch(() => {});
     t.play_count = (t.play_count || 0) + 1;
     t.last_played = Date.now() / 1000;
@@ -228,6 +228,7 @@ function loadCurrent(autoplay = true, startAt = 0) {
 }
 
 function next(auto = false) {
+  if (guestBlocked(auto)) return;  // seance d'ecoute : l'hote choisit
   if (!S.queue.length) return;
   if (auto && S.repeat === "one") {
     media.currentTime = 0;
@@ -247,6 +248,7 @@ function next(auto = false) {
 }
 
 function prev() {
+  if (guestBlocked()) return;
   if (media.currentTime > 3 || S.qi <= 0) {
     media.currentTime = 0;
     return;
@@ -256,6 +258,7 @@ function prev() {
 }
 
 function togglePlay() {
+  if (isGuest()) { guestTogglePlay(); return; }
   if (!currentTrack()) {
     const ids = audioTracks().map((t) => t.id);
     if (ids.length) playList(ids, 0);
@@ -334,10 +337,10 @@ function updateNowPlaying() {
   $("#player-title").textContent = t ? t.title : "Rien en lecture";
   $("#player-artist").textContent = t ? t.artist : "";
   const chip = $("#player-genre");
-  chip.hidden = !t || t.kind === "video";
+  chip.hidden = !t || t.kind === "video" || !!t.remote;  // remote : titre d'une seance, pas dans la bibliotheque
   chip.textContent = t ? (t.genre || "Choisir un genre") : "";
   chip.classList.toggle("empty", !t?.genre);
-  $("#player-more").hidden = !t;
+  $("#player-more").hidden = !t || !!t.remote;
   $("#player-cover").innerHTML = t ? coverHTML(t) : "";
   $("#np-title").textContent = t ? t.title : "";
   $("#np-artist").textContent = t ? t.artist : "";
@@ -391,6 +394,12 @@ async function loadLyrics(refresh = false) {
   if (!t || !S.lyricsOpen) return;
   if (lyricsState.trackId === t.id && !refresh) return;
   lyricsState.trackId = t.id;
+  if (t.remote) {
+    lyricsState.lines = [];
+    $("#lyrics-tools").hidden = true;
+    box.innerHTML = `<p class="lyrics-note">Paroles disponibles une fois le titre dans ta bibliothèque.</p>`;
+    return;
+  }
   lyricsState.lines = [];
   lyricsState.active = -1;
   $("#lyrics-tools").hidden = true;
@@ -593,6 +602,7 @@ function bindMediaSession() {
 
 let sessionTimer = null;
 function saveSession() {
+  if (currentTrack()?.remote) return;  // titre d'une seance d'ecoute : rien a retenir
   clearTimeout(sessionTimer);
   sessionTimer = setTimeout(() => {
     lastSessionSave = Date.now();
@@ -645,6 +655,7 @@ function bindPlayer() {
   media.addEventListener("error", () => {
     if (!media.getAttribute("src")) return;
     errorStreak++;
+    if (currentTrack()?.remote) { toast("Le titre de la séance ne se lit pas pour le moment.", "error"); return; }
     toast("Impossible de lire ce fichier : il a peut-être été déplacé ou supprimé.", "error");
     if (errorStreak < 3 && S.qi < S.queue.length - 1) next(true);
   });
@@ -659,8 +670,9 @@ function bindPlayer() {
   });
   seek.addEventListener("change", () => {
     const dur = media.duration;
-    if (isFinite(dur)) media.currentTime = (seek.value / 1000) * dur;
     seeking = false;
+    if (guestBlocked()) { updateTime(); return; }
+    if (isFinite(dur)) media.currentTime = (seek.value / 1000) * dur;
   });
 
   const volume = $("#volume");

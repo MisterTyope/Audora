@@ -117,7 +117,8 @@ class _SyncServer(http.server.ThreadingHTTPServer):
 
 
 class PhoneSync:
-    def __init__(self, library, cfg, emit, downloads=None):
+    def __init__(self, library, cfg, emit, downloads=None, social=None):
+        self._social = social  # amis : les memes sur le PC et le telephone
         self._library = library
         self._downloads = downloads
         self._config = cfg
@@ -330,6 +331,8 @@ class PhoneSync:
         data = self._library.phone_manifest()
         data["theme"] = self._config.get("theme")
         data["pc_name"] = self.pc_name()
+        if self._social is not None:
+            data["social"] = self._social.export_for_phone()
         info = apk_info()
         if info:
             data["apk"] = {"version_code": info.get("version_code"), "version_name": info.get("version_name"),
@@ -399,6 +402,8 @@ class PhoneSync:
         return [_public_job(j) for j in self._downloads.list() if j.get("for_phone")]
 
     def report(self, device, payload):
+        if self._social is not None and payload.get("social"):
+            self._social.merge_from_phone(payload["social"])
         if payload.get("playlist_ops"):
             self._apply_playlist_ops(payload["playlist_ops"])
             self._emit("library_changed", None)
