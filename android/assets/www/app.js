@@ -178,6 +178,7 @@ function cleanResult(r) {
 const PALETTE = [[255, 181, 71], [146, 112, 214], [94, 170, 160], [230, 110, 130], [110, 150, 230], [200, 140, 90]];
 function hashStr(s) { let h = 0; for (const c of String(s)) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h); }
 function coverHTML(t, cls = "") {
+  if (t && t.remote && t.thumb) return `<div class="cover ${cls}"><img src="${esc(t.thumb)}" alt="" loading="lazy"></div>`;
   if (t && t.cover) return `<div class="cover ${cls}"><img src="/cover/${t.id}?v=${t.mtime || 0}" alt="" loading="lazy"></div>`;
   const [r, g, b] = PALETTE[hashStr(t?.artist || t?.title || "") % PALETTE.length];
   return `<div class="cover ${cls}"><div class="cover-fallback" style="background:linear-gradient(135deg,rgb(${r} ${g} ${b} / .9),rgb(${r} ${g} ${b} / .3))">${esc((t?.title || "?").charAt(0).toUpperCase())}</div></div>`;
@@ -518,6 +519,7 @@ function onPhoneDownload(e) {
     toast(e.error || "Téléchargement impossible", "error");
   }
   if (S.view.name === "search") renderResults();
+  else if (S.view.name === "friends" && e.status !== "downloading") refresh();
 }
 
 // --- Aperçu (30 secondes, sans télécharger) ---
@@ -526,22 +528,29 @@ const PREVIEW_SECONDS = 30;
 const previewAudio = document.getElementById("preview");
 const preview = { id: null, loading: false, stopAt: 0 };
 
+/** L'apercu sert dans la recherche et dans les musiques recues d'amis. */
+function renderPreviewTargets() {
+  if (S.view.name === "search") renderResults();
+  else if (S.view.name === "friends") refresh();
+}
+
 function stopPreview() {
   if (!preview.id) return;
   previewAudio.pause();
   previewAudio.removeAttribute("src");
   previewAudio.load();
   Object.assign(preview, { id: null, loading: false, stopAt: 0 });
-  if (S.view.name === "search") renderResults();
+  renderPreviewTargets();
 }
 
-async function startPreview(id) {
-  const r = (S.search.results || []).find((x) => x.id === id);
+async function startPreview(id, info = null) {
+  if (isGuest()) { toast("Quitte d'abord la séance d'écoute"); return; }
+  const r = info || (S.search.results || []).find((x) => x.id === id);
   if (!r) return;
   stopPreview();
   A.command("pause", 0);  // l'aperçu remplace la musique en cours
   Object.assign(preview, { id, loading: true });
-  renderResults();
+  renderPreviewTargets();
   try {
     const data = await yt("ytStream", id);
     if (preview.id !== id) return;
@@ -551,7 +560,7 @@ async function startPreview(id) {
     await previewAudio.play();
     preview.loading = false;
     preview.stopAt = start + PREVIEW_SECONDS;
-    renderResults();
+    renderPreviewTargets();
   } catch (e) {
     if (preview.id === id) { stopPreview(); toast(`Aperçu impossible : ${e.message || e}`, "error"); }
   }
@@ -708,7 +717,7 @@ window.onBack = () => {
 
 // ---------- Lecteur ----------
 
-const current = () => S.byId.get(S.player.track);
+const current = () => (S.player.remote ? { id: S.player.track, remote: true, ...S.player.remote } : S.byId.get(S.player.track));
 
 function sleepText(p) {
   if (p.sleep_end_of_track) return "Arrêt à la fin du titre";
@@ -735,7 +744,7 @@ function updatePlayer() {
     $("#player-title").textContent = t.title;
     $("#player-artist").textContent = t.artist;
     $("#player-cover").innerHTML = coverHTML(t);
-    $("#player-bg").style.backgroundImage = t.cover ? `url("/cover/${t.id}?v=${t.mtime || 0}")` : "none";
+    $("#player-bg").style.backgroundImage = t.remote ? (t.thumb ? `url("${t.thumb}")` : "none") : t.cover ? `url("/cover/${t.id}?v=${t.mtime || 0}")` : "none";
   }
   if (p.playing) stopPreview();
   $("#btn-shuffle").classList.toggle("on", !!p.shuffle);
@@ -918,6 +927,7 @@ function trackMenu(id, playlistId = null, pindex = null) {
       : `<button class="item" data-action="open-ringtone" data-track="${id}">${icon("moon")}Créer une sonnerie…</button>
     <button class="item" data-action="pick-playlist" data-track="${id}">${icon("plus")}Ajouter à une playlist…</button>`}
     ${playlistId != null ? `<button class="item" data-action="playlist-remove-track" data-id="${playlistId}" data-pindex="${pindex}">${icon("close")}Retirer de cette playlist</button>` : ""}
+    ${!t.provisional && confirmedFriends().length ? `<button class="item" data-action="friend-share" data-track="${id}">${icon("send")}Envoyer à un ami…</button>` : ""}
     <button class="item" data-action="goto-artist" data-artist="${esc(t.artist)}">${icon("user")}Aller à l'artiste</button>
     ${t.direct ? `<button class="item danger" data-action="remove" data-track="${id}">${icon("trash")}Retirer du téléphone</button>`
       : `<p class="note">Ce titre vient d'une playlist envoyée depuis le PC : retire la playlist depuis Audora sur le PC.</p>`}`);
@@ -945,14 +955,256 @@ function startSync(silent = false) {
 
 // ---------- Actions ----------
 
+// ---------- Amis : s'envoyer des musiques, écouter ensemble (voir Social.java) ----------
+
+Object.assign(ICONS, {
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6.5 6.5 0 0 1 3.5 6"/>',
+  send: '<path d="M21 3 3 10.5l7 3 3 7z"/><path d="m10 13.5 4.5-4.5"/>',
+  heart: '<path d="M12 20s-7.5-4.6-9-9.5C2 6.9 4.4 4 7.5 4c2 0 3.5 1.2 4.5 2.6C13 5.2 14.5 4 16.5 4 19.6 4 22 6.9 21 10.5 19.5 15.4 12 20 12 20z"/>',
+  "thumb-down": '<path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H6.7a2 2 0 0 0-2 1.7l-1.4 9A2 2 0 0 0 5.3 15z"/><path d="M17 2h3v11h-3"/>',
+  headphones: '<path d="M3 18v-6a9 9 0 0 1 18 0v6"/><rect x="2.5" y="14" width="5" height="7" rx="1.5"/><rect x="16.5" y="14" width="5" height="7" rx="1.5"/>',
+});
+
+const SOC = { state: null };
+const social = (method, ...args) => new Promise((resolve, reject) => {
+  const id = String(++requestSeq);
+  pending.set(id, { resolve, reject });
+  A.social(id, method, JSON.stringify(args));
+});
+const ytThumb = (yt) => `https://i.ytimg.com/vi/${encodeURIComponent(yt)}/mqdefault.jpg`;
+const isGuest = () => !!SOC.state?.session && !SOC.state.session.host;
+const confirmedFriends = () => (SOC.state?.friends || []).filter((f) => f.confirmed);
+
+function guestBlocked() {
+  if (!isGuest()) return false;
+  toast(`C'est ${SOC.state.session.host_name || "l'hôte"} qui choisit la musique`);
+  return true;
+}
+
+async function loadSocial() {
+  if (!A.social) return;
+  try { SOC.state = await social("state"); } catch { return; }
+  const st = SOC.state;
+  const count = (st.inbox || []).filter((i) => !i.status).length + (st.session_invites || []).length;
+  const badge = $("#friends-badge");
+  if (badge) {
+    badge.hidden = !count && !st.session;
+    badge.textContent = st.session ? "●" : String(count);
+    badge.classList.toggle("live", !!st.session);
+  }
+  if (S.view.name === "friends") refresh();
+}
+
+VIEWS.friends = () => {
+  const st = SOC.state;
+  let html = pageHead("Amis", "Envoyez-vous des musiques et écoutez ensemble, chacun chez soi");
+  if (!A.social) return html + `<p class="hint">Mets l'appli à jour pour utiliser les amis.</p>`;
+  if (!st) { loadSocial(); return html + `<p class="muted">Chargement…</p>`; }
+
+  html += `<section class="settings-section"><h2>Écouter ensemble</h2>${sessionHTML()}</section>`;
+  const inbox = st.inbox || [];
+  html += `<section class="settings-section"><h2>Reçus</h2>${inbox.length ? inbox.map(inboxHTML).join("")
+    : `<p class="hint">Quand un ami t'envoie une musique, elle arrive ici : écoute un extrait, télécharge-la, dis-lui si tu aimes.</p>`}</section>`;
+  const sent = (st.sent || []).slice(0, 30);
+  if (sent.length) html += `<section class="settings-section"><h2>Envoyés</h2>${sent.map(sentHTML).join("")}</section>`;
+  const friends = st.friends || [];
+  html += `<section class="settings-section"><h2>Mes amis</h2>
+    ${friends.map((f) => `<div class="friend-line"><div class="friend-avatar">${esc((f.name || "?").charAt(0).toUpperCase())}</div>
+      <div style="min-width:0"><div class="row-title">${esc(f.name || "Invitation envoyée")}</div>
+        <div class="row-sub">${f.confirmed ? "Ami" : `En attente : code ${esc(f.code || "")}`}</div></div>
+      <button class="icon-btn" data-action="friend-remove" data-id="${esc(f.id)}" aria-label="Retirer">${icon("close")}</button></div>`).join("")
+      || `<p class="hint">Pas encore d'amis sur Audora : invite-les avec un code.</p>`}
+    <div class="soc-actions"><button class="btn primary" data-action="friend-invite">${icon("plus")}Inviter un ami</button>
+      <button class="btn" data-action="friend-join">J'ai un code</button></div>
+    <p class="hint" style="margin-top:12px">Ton nom pour tes amis : <b>${esc(st.me?.name || "")}</b>
+      <button class="btn small" data-action="friend-name" style="margin-left:6px">Changer</button></p></section>`;
+  return html;
+};
+
+function sessionHTML() {
+  const s = SOC.state.session;
+  const emojis = `<div class="emoji-bar">${(SOC.state.emojis || []).map((e) => `<button data-action="session-emoji" data-emoji="${e}">${e}</button>`).join("")}</div>`;
+  if (s && s.host) {
+    return `<div class="soc-card live"><div class="row-title">Tu animes une séance</div>
+      <div class="row-sub">${s.members.length ? `Avec ${s.members.map(esc).join(", ")}` : "En attente de tes amis…"}. Lance la musique que tu veux : ils l'entendent en même temps.</div>
+      ${emojis}<div class="soc-actions"><button class="btn small" data-action="session-invite-more">Inviter d'autres amis</button>
+      <button class="btn small danger" data-action="session-leave">Terminer</button></div></div>`;
+  }
+  if (s) {
+    const t = s.state?.track;
+    const local = t?.yt && S.lib.tracks.some((x) => x.source_id === t.yt);
+    return `<div class="soc-card live"><div class="row-title">Séance de ${esc(s.host_name || "ton ami")}</div>
+      <div class="row-sub">${t ? `En ce moment : <b>${esc(t.title)}</b>${t.artist ? ` — ${esc(t.artist)}` : ""}` : "En attente de la musique…"}</div>
+      ${emojis}<div class="soc-actions">${t?.yt && !local ? `<button class="btn small" data-action="session-download">${icon("download")}Télécharger ce titre</button>` : ""}
+      <button class="btn small" data-action="session-leave">Quitter</button></div></div>`;
+  }
+  let html = (SOC.state.session_invites || []).map((i) => `<div class="soc-card"><div class="row-title">${esc(i.name || "Un ami")} t'invite à écouter ensemble</div>
+      <div class="row-sub">Vous entendrez la même musique au même moment.</div>
+      <div class="soc-actions"><button class="btn small primary" data-action="session-join" data-sid="${esc(i.sid)}">Rejoindre</button></div></div>`).join("");
+  html += confirmedFriends().length ? `<button class="btn block" data-action="session-start">${icon("headphones")}Lancer une séance d'écoute</button>`
+    : `<p class="hint">Ajoute d'abord un ami pour écouter ensemble.</p>`;
+  return html;
+}
+
+function inboxHTML(i) {
+  const t = i.track;
+  const local = t.yt && S.lib.tracks.find((x) => x.source_id === t.yt);
+  const previewing = preview.id === t.yt;
+  const job = t.yt ? S.jobs[t.yt] : null;
+  const status = { like: "Tu as aimé ❤️", dislike: "Pas pour toi", downloaded: "Téléchargé" }[i.status] || "";
+  let main;
+  if (local) main = `<span class="yt-status">Sur le téléphone</span>`;
+  else if (job && job.status === "downloading") main = `<span class="yt-status">Téléchargement… ${Math.round((job.progress || 0) * 100)} %</span>`;
+  else if (t.yt) main = `<button class="btn small primary" data-action="share-download" data-mid="${esc(i.mid)}">${icon("download")}Télécharger</button>`;
+  else main = `<button class="btn small" data-action="share-search" data-mid="${esc(i.mid)}">${icon("search")}Chercher</button>`;
+  return `<div class="soc-card"><div class="share-item">
+    ${t.yt ? `<button class="yt-thumb" data-action="share-preview" data-mid="${esc(i.mid)}"><img src="${ytThumb(t.yt)}" alt="" loading="lazy">
+      <span class="badge">${previewing && preview.loading ? '<span class="spinner"></span>' : icon(previewing ? "pause" : "play")}</span></button>`
+      : `<div class="yt-thumb">${coverHTML({ title: t.title, artist: t.artist })}</div>`}
+    <div style="min-width:0"><div class="row-title">${esc(t.title)}</div><div class="row-sub">${esc(t.artist)}</div>
+      <div class="share-meta">De <b>${esc(i.from_name)}</b>${i.note ? ` : « ${esc(i.note)} »` : ""}${status ? ` · ${status}` : ""}</div></div></div>
+    <div class="share-buttons">${main}<span style="flex:1"></span>
+      <button class="icon-btn${i.status === "like" ? " on" : ""}" data-action="share-react" data-mid="${esc(i.mid)}" data-value="like" aria-label="J'aime">${icon("heart")}</button>
+      <button class="icon-btn${i.status === "dislike" ? " on" : ""}" data-action="share-react" data-mid="${esc(i.mid)}" data-value="dislike" aria-label="Pas pour moi">${icon("thumb-down")}</button>
+      <button class="icon-btn" data-action="share-dismiss" data-mid="${esc(i.mid)}" aria-label="Retirer">${icon("close")}</button></div></div>`;
+}
+
+function sentHTML(s) {
+  const names = Object.fromEntries((SOC.state.friends || []).map((f) => [f.id, f.name || "?"]));
+  const word = { like: "❤️", dislike: "👎", downloaded: "⬇️" };
+  const who = (s.fids || []).map((fid) => `${esc(names[fid] || "?")}${s.reactions?.[fid] ? ` ${word[s.reactions[fid]]}` : ""}`).join(", ");
+  return `<div class="soc-card"><div class="share-item">
+    <div class="yt-thumb">${s.track.yt ? `<img src="${ytThumb(s.track.yt)}" alt="" loading="lazy">` : coverHTML({ title: s.track.title, artist: s.track.artist })}</div>
+    <div style="min-width:0"><div class="row-title">${esc(s.track.title)}</div><div class="row-sub">${esc(s.track.artist)}</div>
+      <div class="share-meta">Envoyé à ${who}</div></div></div></div>`;
+}
+
+let pickAction = null;
+function pickFriendsSheet(title, okLabel, withNote, onOk) {
+  const friends = confirmedFriends();
+  if (!friends.length) { toast("Ajoute d'abord un ami (onglet Amis)"); return; }
+  openSheet(`<div class="sheet-head"><div class="row-title" style="font-size:17px">${esc(title)}</div></div>
+    <div class="pick-list">${friends.map((f) => `<label><input type="checkbox" value="${esc(f.id)}"${friends.length === 1 ? " checked" : ""}>${esc(f.name)}</label>`).join("")}</div>
+    ${withNote ? `<div style="padding:0 8px"><input class="field" id="share-note" maxlength="280" placeholder="Un petit mot (facultatif)"></div>` : ""}
+    <div class="confirm-actions"><button class="btn" data-action="close-sheet-btn">Annuler</button>
+      <button class="btn primary" data-action="pick-ok">${esc(okLabel)}</button></div>`);
+  pickAction = onOk;
+}
+
+function showEmoji(e) {
+  const el = document.createElement("div");
+  el.className = "emoji-pop";
+  el.innerHTML = `<span>${esc(e.value)}</span><small>${esc(e.me ? "Toi" : e.name)}</small>`;
+  el.style.right = `${20 + Math.random() * 120}px`;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 2600);
+}
+
+const socialActions = {
+  "friend-invite": async () => {
+    try {
+      const code = await social("create_invite");
+      loadSocial();
+      openSheet(`<div class="sheet-head"><div class="row-title" style="font-size:17px">Inviter un ami</div></div>
+        <p class="confirm-text">Donne-lui ce code. Dans son Audora, sur téléphone ou PC : <b>Amis › J'ai un code</b>. Valable 12 heures.</p>
+        <div class="invite-code">${esc(code)}</div>
+        <div class="confirm-actions"><button class="btn" data-action="share-code" data-code="${esc(code)}">Partager</button>
+          <button class="btn primary" data-action="close-sheet-btn">OK</button></div>`);
+    } catch (e) { toast(e.message, "error"); }
+  },
+  "share-code": (el) => {
+    const text = `Rejoins-moi sur Audora ! Dans Amis › J'ai un code : ${el.dataset.code}`;
+    if (navigator.share) navigator.share({ text }).catch(() => {});
+    else navigator.clipboard?.writeText(text).then(() => toast("Copié"));
+  },
+  "friend-join": () => promptSheet("Code reçu de ton ami", "", "Valider", async (code) => {
+    try { toast(`Vous êtes amis avec ${await social("join", code)} !`); loadSocial(); } catch (e) { toast(e.message, "error"); }
+  }),
+  "friend-name": () => promptSheet("Ton nom pour tes amis", SOC.state?.me?.name || "", "Enregistrer", async (name) => {
+    try { SOC.state = await social("set_name", name); refresh(); } catch (e) { toast(e.message, "error"); }
+  }),
+  "friend-remove": (el) => confirmSheet("Retirer cet ami ?", "Il ne pourra plus t'envoyer de musique, ni t'inviter à écouter.", "Retirer", async () => {
+    await social("remove_friend", el.dataset.id); loadSocial();
+  }),
+  "friend-share": (el) => {
+    const t = S.byId.get(+el.dataset.track);
+    if (!t) return;
+    pickFriendsSheet(`Envoyer « ${t.title} »`, "Envoyer", true, async (fids, note) => {
+      try {
+        await social("share", fids, { yt: t.source_id || "", title: t.title, artist: t.artist, duration: t.duration }, note);
+        toast("Envoyé"); loadSocial();
+      } catch (e) { toast(e.message, "error"); }
+    });
+  },
+  "pick-ok": () => {
+    const fids = $$(".pick-list input:checked").map((x) => x.value);
+    if (!fids.length) { toast("Choisis au moins un ami"); return; }
+    const note = $("#share-note")?.value || "";
+    closeSheet();
+    if (pickAction) pickAction(fids, note);
+  },
+  "share-preview": (el) => {
+    const i = (SOC.state.inbox || []).find((x) => x.mid === el.dataset.mid);
+    if (!i) return;
+    if (preview.id === i.track.yt) stopPreview();
+    else startPreview(i.track.yt, { id: i.track.yt, duration: i.track.duration });
+  },
+  "share-download": async (el) => {
+    const i = (SOC.state.inbox || []).find((x) => x.mid === el.dataset.mid);
+    if (!i) return;
+    S.jobs[i.track.yt] = { status: "downloading", progress: 0 };
+    A.ytDownload(i.track.yt, i.track.title, i.track.artist, `${i.track.artist} - ${i.track.title}`, ytThumb(i.track.yt));
+    social("react", i.mid, "downloaded").catch(() => {});
+    refresh();
+  },
+  "share-search": (el) => {
+    const i = (SOC.state.inbox || []).find((x) => x.mid === el.dataset.mid);
+    if (!i) return;
+    go("search");
+    runSearch(`${i.track.artist} ${i.track.title}`);
+  },
+  "share-react": async (el) => {
+    try { await social("react", el.dataset.mid, el.dataset.value); } catch (e) { toast(e.message, "error"); }
+    loadSocial();
+  },
+  "share-dismiss": async (el) => { await social("dismiss", el.dataset.mid); loadSocial(); },
+  "session-start": () => pickFriendsSheet("Écouter ensemble", "Inviter", false, async (fids) => {
+    try { SOC.state = await social("start_session", fids); toast("Invitations envoyées : lance la musique que tu veux"); refresh(); }
+    catch (e) { toast(e.message, "error"); }
+  }),
+  "session-invite-more": () => pickFriendsSheet("Inviter d'autres amis", "Inviter", false, async (fids) => {
+    try { await social("invite_more", fids); toast("Invitations envoyées"); } catch (e) { toast(e.message, "error"); }
+  }),
+  "session-join": async (el) => {
+    stopPreview();
+    try { SOC.state = await social("join_session", el.dataset.sid); toast("Tu as rejoint la séance"); refresh(); }
+    catch (e) { toast(e.message, "error"); }
+  },
+  "session-leave": async () => {
+    const host = SOC.state?.session?.host;
+    try { SOC.state = await social("leave_session"); } catch (e) { toast(e.message, "error"); }
+    toast(host ? "Séance terminée" : "Tu as quitté la séance");
+    loadSocial();
+  },
+  "session-emoji": (el) => social("emoji", el.dataset.emoji).catch(() => {}),
+  "session-download": () => {
+    const t = SOC.state?.session?.state?.track;
+    if (!t?.yt) return;
+    S.jobs[t.yt] = { status: "downloading", progress: 0 };
+    A.ytDownload(t.yt, t.title, t.artist, `${t.artist} - ${t.title}`, ytThumb(t.yt));
+    toast("Téléchargement…");
+  },
+};
+
 const ACTIONS = {
+  ...socialActions,
   tab: (el) => go(el.dataset.view),
   open: (el) => go(el.dataset.view, el.dataset.param, true),
   back: () => window.onBack(),
   "library-tab": (el) => { S.libraryTab = el.dataset.tab; refresh(); },
   "goto-artist": (el) => { closeSheet(); $("#player").hidden = true; go("artist", el.dataset.artist, true); },
-  play: (el) => A.play(JSON.stringify(S.lists[el.dataset.list] || []), +el.dataset.index, false),
-  "play-all": (el) => A.play(JSON.stringify(S.lists[el.dataset.list] || []), 0, false),
+  play: (el) => { if (!guestBlocked()) A.play(JSON.stringify(S.lists[el.dataset.list] || []), +el.dataset.index, false); },
+  "play-all": (el) => { if (!guestBlocked()) A.play(JSON.stringify(S.lists[el.dataset.list] || []), 0, false); },
   radio: (el) => {
     const t = S.byId.get(+el.dataset.track);
     if (!t) return;
@@ -1221,8 +1473,11 @@ window.onNative = (name, data) => {
       loadLibrary();
       refresh();
       if (S.lib.auto_sync !== false) startSync(true);
+      loadSocial();
       break;
     case "ytdl": onPhoneDownload(data || {}); break;
+    case "social": loadSocial(); break;
+    case "social_emoji": showEmoji(data || {}); break;
     case "update":
       S.updating = data?.status;
       if (data?.status === "error") toast(data.message || "Mise à jour non installée", "error");
@@ -1307,3 +1562,4 @@ S.batteryRestricted = A.batteryRestricted ? A.batteryRestricted() : false;
 go("home");
 try { S.player = JSON.parse(A.state()); } catch { S.player = {}; }
 updatePlayer();
+loadSocial();

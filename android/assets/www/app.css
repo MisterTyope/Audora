@@ -116,7 +116,7 @@ h2.section button { font-size: 13px; font-weight: 600; color: var(--text-2); }
 .mini-progress span { display: block; height: 100%; width: 0; background: var(--accent); }
 
 /* Onglets */
-.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: var(--tabs-h); z-index: 21; display: grid; grid-template-columns: repeat(4, 1fr);
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; height: var(--tabs-h); z-index: 21; display: grid; grid-template-columns: repeat(5, 1fr);
   background: var(--bg); border-top: 1px solid var(--raise); }
 .tabs button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: var(--text-3); font-size: 11px; font-weight: 600; }
 .tabs button.active { color: var(--text); }
@@ -248,3 +248,38 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 .dupe-row .row-title, .dupe-row .row-sub { display: block; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Amis ---------- */
+.tabs button { position: relative; }
+.tab-badge { position: absolute; top: 6px; left: calc(50% + 6px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px;
+  background: var(--accent); color: var(--bg); font: 700 10px/16px var(--font-body, sans-serif); text-align: center; }
+.tab-badge.live { background: #e5484d; color: #fff; }
+.tab-badge[hidden] { display: none; }
+.soc-card { background: var(--raise); border-radius: 14px; padding: 14px; margin-bottom: 10px; }
+.soc-card.live { border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--raise)); }
+.soc-card .row-title { font-size: 15px; }
+.soc-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.emoji-bar { display: flex; gap: 4px; margin-top: 10px; }
+.emoji-bar button { font-size: 22px; line-height: 1; padding: 6px; border-radius: 10px; }
+.emoji-bar button:active { transform: scale(1.2); }
+.share-item { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 12px; align-items: center; }
+.share-item .yt-thumb { width: 88px; }
+.share-meta { font-size: 12px; color: var(--text-3); margin-top: 3px; }
+.share-meta b { color: var(--text-2); }
+.share-buttons { display: flex; align-items: center; gap: 4px; margin-top: 8px; }
+.share-buttons .icon-btn.on { color: var(--accent); }
+.friend-line { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 8px 0; }
+.friend-avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.invite-code { font: 800 30px/1.2 var(--font-display, sans-serif); letter-spacing: .08em; text-align: center; padding: 16px 8px; margin: 8px;
+  border-radius: 14px; background: color-mix(in srgb, var(--accent) 14%, transparent); user-select: all; }
+.pick-list { display: flex; flex-direction: column; gap: 4px; padding: 0 8px 8px; }
+.pick-list label { display: flex; align-items: center; gap: 12px; padding: 10px 6px; font-size: 15px; }
+.pick-list input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.emoji-pop { position: fixed; bottom: calc(var(--tabs-h) + 90px); z-index: 40; display: flex; flex-direction: column; align-items: center;
+  pointer-events: none; animation: emoji-rise 2.6s ease-out forwards; }
+.emoji-pop span { font-size: 38px; }
+.emoji-pop small { font-size: 11px; font-weight: 600; color: var(--text-2); background: color-mix(in srgb, var(--bg) 80%, transparent); padding: 1px 6px; border-radius: 6px; }
+@keyframes emoji-rise { 0% { transform: translateY(20px) scale(.6); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; }
+  100% { transform: translateY(-240px) scale(1); opacity: 0; } }
+.share-item .yt-thumb .cover { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; }

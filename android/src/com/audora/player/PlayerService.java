@@ -57,6 +57,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     static final String ACTION_JUMP = "com.audora.player.JUMP";
     static final String ACTION_CLEAR = "com.audora.player.CLEAR";
     static final String ACTION_SLEEP = "com.audora.player.SLEEP";
+    static final String ACTION_GUEST = "com.audora.player.GUEST";
+    static final int GUEST_ID = Integer.MIN_VALUE + 7;  // titre d'une seance d'ecoute, pas dans la bibliotheque
 
     private static final String CHANNEL = "playback";
     private static final int NOTIFICATION_ID = 1;
@@ -83,6 +85,23 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private boolean foreground = false;
     private int pendingSeek = 0;
     private Bitmap currentArt;
+
+    // Seance d'ecoute, invite : l'hote choisit, on suit (voir GuestPlayer / Social).
+    private boolean guest = false;
+    private boolean guestPaused = false;
+    private JSONObject guestTrack;
+    private final Runnable guestTicker = new Runnable() {
+        @Override
+        public void run() {
+            guestSyncNow();
+            if (guest) handler.postDelayed(this, 5000);  // petits ecarts corriges en continu
+        }
+    };
+    // Seance d'ecoute, hote : dernier etat annonce aux invites.
+    private int hostTrack = Integer.MIN_VALUE;
+    private boolean hostPlaying;
+    private double hostPos;
+    private long hostAt;
 
     // Minuterie de sommeil : heure d'arret, ou arret a la fin du titre en cours.
     private long sleepAt = 0;
@@ -169,6 +188,12 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             case ACTION_JUMP: jump(intent.getIntExtra("index", -1)); break;
             case ACTION_CLEAR: clear(); break;
             case ACTION_SLEEP: setSleep(intent.getIntExtra("minutes", 0)); break;
+            case ACTION_GUEST:
+                try {
+                    startGuest(new JSONObject(intent.getStringExtra("track")));
+                } catch (Exception ignored) {
+                }
+                break;
         }
         return START_NOT_STICKY;
     }
@@ -307,7 +332,100 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
     private JSONObject currentTrack() {
         if (index < 0 || index >= queue.size()) return null;
+        if (queue.get(index) == GUEST_ID) return guestTrack;
         return Library.get(this).track(queue.get(index));
+    }
+
+    // --- Seance d'ecoute ---
+
+    private void startGuest(JSONObject t) {
+        guest = true;
+        guestPaused = false;
+        cancelCrossfade();
+        queue.clear();
+        unshuffled = null;
+        if (t.has("local_id")) {
+            queue.add(t.optInt("local_id"));
+        } else {
+            guestTrack = t;
+            try {
+                t.put("id", GUEST_ID);
+            } catch (Exception ignored) {
+            }
+            queue.add(GUEST_ID);
+        }
+        index = 0;
+        load(false, 0);
+        handler.removeCallbacks(guestTicker);
+        handler.postDelayed(guestTicker, 5000);
+    }
+
+    void guestStart(JSONObject t) {
+        handler.post(() -> startGuest(t));
+    }
+
+    /** Nouvelles de l'hote : on se cale. */
+    void guestSync() {
+        handler.post(this::guestSyncNow);
+    }
+
+    private void guestSyncNow() {
+        if (!guest || player == null || !prepared) return;
+        JSONObject st = GuestPlayer.state();
+        if (st == null) return;
+        int want = (int) (GuestPlayer.expected() * 1000);
+        int pos = player.getCurrentPosition();
+        if (!st.optBoolean("playing") || st.optJSONObject("track") == null) {
+            if (player.isPlaying()) pause();
+            if (Math.abs(pos - want) > 1000) player.seekTo(want);
+            return;
+        }
+        if (guestPaused) return;
+        if (Math.abs(pos - want) > 1500) player.seekTo(want);
+        if (!player.isPlaying()) play();
+    }
+
+    /** Fin de la seance (ou on la quitte) : le lecteur s'arrete. */
+    void endGuest() {
+        handler.post(() -> {
+            boolean was = guest;
+            guest = false;
+            guestPaused = false;
+            handler.removeCallbacks(guestTicker);
+            GuestPlayer.reset();
+            if (was) {
+                clear();
+                publish();
+            }
+            guestTrack = null;
+        });
+    }
+
+    /** Hote : annonce le titre en cours tout de suite (seance qui commence). */
+    void republish() {
+        handler.post(() -> {
+            hostTrack = Integer.MIN_VALUE;
+            publish();
+        });
+    }
+
+    private void hostReport() {
+        Social social = Social.get(this);
+        if (!social.hosting()) {
+            hostTrack = Integer.MIN_VALUE;
+            return;
+        }
+        JSONObject track = currentTrack();
+        int id = track == null ? -1 : track.optInt("id");
+        boolean playing = isPlaying();
+        double pos = player != null && prepared ? player.getCurrentPosition() / 1000.0 : 0;
+        double expected = hostPos + (hostPlaying ? (System.currentTimeMillis() - hostAt) / 1000.0 : 0);
+        if (id == hostTrack && playing == hostPlaying && Math.abs(pos - expected) < 2) return;  // rien de neuf
+        hostTrack = id;
+        hostPlaying = playing;
+        hostPos = pos;
+        hostAt = System.currentTimeMillis();
+        social.hostUpdate(track != null && id != GUEST_ID ? track : null, pos, playing);
     }
 
     private void load(boolean autoplay, int seekTo) {
@@ -321,7 +439,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             }
             return;
         }
-        File file = Library.get(this).audioFile(track);
+        String source = track.has("url") ? track.optString("url") : Library.get(this).audioFile(track).getPath();
         cancelCrossfade();
         releaseEnhancer(enhancer);
         enhancer = null;
@@ -344,7 +462,9 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         player.setOnPreparedListener(mp -> {
             prepared = true;
             if (pendingSeek > 0) mp.seekTo(pendingSeek);
-            if (playWhenReady) play(); else publish();
+            if (guest) guestSyncNow();
+            else if (playWhenReady) play();
+            else publish();
         });
         player.setOnCompletionListener(mp -> onTrackCompleted());
         player.setOnErrorListener((mp, what, extra) -> {
@@ -353,14 +473,14 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             return true;
         });
         try {
-            player.setDataSource(file.getPath());
+            player.setDataSource(source);
             player.prepareAsync();
         } catch (Exception e) {
             publish();
             return;
         }
         updateSessionMetadata(track);
-        if (autoplay) Library.get(this).recordPlay(track.optInt("id"));
+        if (autoplay && !guest) Library.get(this).recordPlay(track.optInt("id"));
         saveQueue();
         publish();
     }
@@ -450,6 +570,10 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void onTrackCompleted() {
+        if (guest) {  // seance : on attend le titre suivant choisi par l'hote
+            pause();
+            return;
+        }
         if (fading) {  // le titre suivant joue deja en fondu
             finishCrossfade();
             return;
@@ -595,6 +719,11 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void toggle() {
+        if (guest) {  // invite : pause pour soi ; a la reprise, on se recale sur l'hote
+            guestPaused = isPlaying();
+            if (guestPaused) pause(); else guestSyncNow();
+            return;
+        }
         if (isPlaying()) pause(); else play();
     }
 
@@ -622,6 +751,10 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void next(boolean auto) {
+        if (guest) {
+            if (auto) pause();
+            return;
+        }
         if (queue.isEmpty()) return;
         if (auto && "one".equals(repeat) && player != null) {
             player.seekTo(0);
@@ -641,7 +774,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void prev() {
-        if (queue.isEmpty()) return;
+        if (guest || queue.isEmpty()) return;
         int position = player != null && prepared ? player.getCurrentPosition() : 0;
         if (position > 3000 || index <= 0) {
             seek(0);
@@ -652,6 +785,10 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void seek(int ms) {
+        if (guest) {
+            publish();
+            return;
+        }
         cancelCrossfade();
         if (player != null && prepared) player.seekTo(Math.max(0, ms));
         publish();
@@ -773,6 +910,11 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             s.put("repeat", repeat);
             s.put("sleep_at", sleepAt);
             s.put("sleep_end_of_track", sleepEndOfTrack);
+            s.put("guest", guest);
+            if (track != null && track.optInt("id") == GUEST_ID) {
+                s.put("remote", new JSONObject().put("title", track.optString("title")).put("artist", track.optString("artist"))
+                        .put("thumb", track.optString("thumb")).put("source_id", track.optString("source_id")));
+            }
         } catch (Exception ignored) {
         }
         return s;
@@ -790,11 +932,13 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         if (foreground) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, buildNotification());
         Listener l = listener;
         if (l != null) l.onPlayerState(state());
+        hostReport();
     }
 
     // --- Sauvegarde (reprendre la ou on s'etait arrete) ---
 
     private void saveQueue() {
+        if (guest) return;  // titre d'une seance : rien a retenir
         StringBuilder ids = new StringBuilder();
         for (int id : queue) ids.append(id).append(',');
         int position = 0;

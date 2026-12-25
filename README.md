@@ -6,6 +6,9 @@ Ta musique, à la façon de YouTube Music, sur ton PC Windows et ton téléphone
 - **Écoute** ta bibliothèque : artistes, albums, playlists, mix du jour, radio, paroles synchronisées,
   volume égalisé, fondu enchaîné, mode Spatial, mini-lecteur flottant.
 - **« Seulement la musique »** : coupe les blancs et les passages parlés des clips.
+- **Amis** : envoyez-vous des musiques (avec « j'aime » / « pas pour moi ») et écoutez ensemble, chacun
+  chez soi, en même temps, sur PC comme sur téléphone. Les messages passent, chiffrés, par le relais
+  libre [ntfy.sh](https://ntfy.sh) : jamais de fichiers de musique, seulement les références YouTube.
 - **Téléphone** : appli Android synchronisée par le Wi-Fi de la maison, pour écouter hors ligne.
   Elle peut aussi chercher et télécharger toute seule, loin de chez toi : de retour à la maison, le PC
   remplace ces titres par sa version en qualité maximale.

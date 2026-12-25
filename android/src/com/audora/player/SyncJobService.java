@@ -14,6 +14,18 @@ import android.content.Context;
  */
 public class SyncJobService extends JobService {
     private static final int JOB_ID = 4711;
+    private static final int SOCIAL_JOB_ID = 4712;
+
+    /** Messages des amis releves environ toutes les 15 minutes, appli fermee, sur tout reseau. */
+    public static void scheduleSocial(Context context) {
+        JobScheduler scheduler = context.getSystemService(JobScheduler.class);
+        if (scheduler == null || scheduler.getPendingJob(SOCIAL_JOB_ID) != null) return;
+        scheduler.schedule(new JobInfo.Builder(SOCIAL_JOB_ID, new ComponentName(context, SyncJobService.class))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(15 * 60 * 1000L)
+                .setPersisted(true)
+                .build());
+    }
 
     public static void schedule(Context context, boolean enabled) {
         JobScheduler scheduler = context.getSystemService(JobScheduler.class);
@@ -32,6 +44,13 @@ public class SyncJobService extends JobService {
 
     @Override
     public boolean onStartJob(JobParameters params) {
+        if (params.getJobId() == SOCIAL_JOB_ID) {
+            new Thread(() -> {
+                Social.get(this).pollNow();
+                jobFinished(params, false);
+            }).start();
+            return true;
+        }
         Library lib = Library.get(this);
         if (lib.pc() == null || !lib.getBool("background_sync", true)) return false;
         new Thread(() -> {

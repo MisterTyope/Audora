@@ -38,7 +38,7 @@ _PASS_FILE = os.path.join(HERE, "keystore-pass.txt")
 KEY_PASS = os.environ.get("AUDORA_KEYSTORE_PASS") or (
     open(_PASS_FILE, encoding="utf-8").read().strip() if os.path.exists(_PASS_FILE) else "")
 MIN_SDK, TARGET_SDK = 26, 34
-VERSION_NAME = "1.4"
+VERSION_NAME = "1.5"
 
 # Bibliotheques Java (telechargees une fois dans %LOCALAPPDATA%\Audora-build\libs, empreintes
 # verifiees). NewPipe Extractor (GPL v3) : recherche et telechargement YouTube sur le telephone.

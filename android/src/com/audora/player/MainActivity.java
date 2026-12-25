@@ -69,6 +69,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         }
         startService(new Intent(this, PlayerService.class)); // reprend la file d'attente sauvegardee
         SyncJobService.schedule(this, Library.get(this).getBool("background_sync", true));
+        SyncJobService.scheduleSocial(this);
     }
 
     /** Sert les fichiers de l'interface et les pochettes, sans serveur ni acces fichier direct. */
@@ -114,6 +115,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         super.onResume();
         visible = true;
         current = this;
+        Social.get(this).setForeground(true);  // messages des amis en direct tant que l'appli est ouverte
         if (waitingInstallPermission) {
             // Retour de l'ecran "Installer des applis inconnues".
             waitingInstallPermission = false;
@@ -133,6 +135,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
     @Override
     protected void onPause() {
         visible = false;
+        Social.get(this).setForeground(false);
         PlayerService.listener = null;
         super.onPause();
     }
@@ -628,6 +631,45 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             } catch (Exception e) {
                 startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
             }
+        }
+
+        /** Amis (voir Social.java) ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void social(String requestId, String method, String argsJson) {
+            new Thread(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    JSONArray args = new JSONArray(argsJson == null || argsJson.isEmpty() ? "[]" : argsJson);
+                    Social s = Social.get(MainActivity.this);
+                    Object result = null;
+                    switch (method) {
+                        case "state": result = s.state(); break;
+                        case "set_name": s.setName(args.optString(0)); result = s.state(); break;
+                        case "create_invite": result = s.createInvite(); break;
+                        case "join": result = s.joinInvite(args.optString(0)); break;
+                        case "remove_friend": s.removeFriend(args.optString(0)); break;
+                        case "share": result = s.share(args.optJSONArray(0), args.optJSONObject(1), args.optString(2)); break;
+                        case "react": s.react(args.optString(0), args.optString(1)); break;
+                        case "dismiss": s.dismiss(args.optString(0)); break;
+                        case "start_session": s.startSession(args.optJSONArray(0)); result = s.state(); break;
+                        case "invite_more": s.inviteMore(args.optJSONArray(0)); break;
+                        case "join_session": s.joinSession(args.optString(0)); result = s.state(); break;
+                        case "leave_session": s.leaveSession(); result = s.state(); break;
+                        case "emoji": s.sendEmoji(args.optString(0)); break;
+                        default: throw new Exception("Action inconnue");
+                    }
+                    response.put("data", result == null ? JSONObject.NULL : result).put("ok", true);
+                } catch (java.io.IOException e) {
+                    try {
+                        response.put("ok", false).put("message", "Impossible de joindre le relais des amis : vérifie ta connexion à internet.");
+                    } catch (Exception ignored) {
+                    }
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            }).start();
         }
 
         /** Recherche YouTube faite par le telephone lui-meme ; reponse via l'evenement "yt". */
