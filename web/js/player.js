@@ -259,6 +259,7 @@ function prev() {
 
 function togglePlay() {
   if (isGuest()) { guestTogglePlay(); return; }
+  if (currentTrack() && !hostAllowed("toggle")) return;  // seance : pas de lecture/pause en rafale
   if (!currentTrack()) {
     const ids = audioTracks().map((t) => t.id);
     if (ids.length) playList(ids, 0);
@@ -587,11 +588,11 @@ function updateMediaSession(t) {
 function bindMediaSession() {
   if (!("mediaSession" in navigator)) return;
   const handlers = {
-    play: () => media.play().catch(() => {}),
-    pause: () => media.pause(),
+    play: () => { if (hostAllowed("toggle")) media.play().catch(() => {}); },
+    pause: () => { if (hostAllowed("toggle")) media.pause(); },
     previoustrack: prev,
     nexttrack: () => next(),
-    seekto: (d) => { if (d.seekTime != null) media.currentTime = d.seekTime; },
+    seekto: (d) => { if (d.seekTime != null && !guestBlocked() && hostAllowed("seek")) media.currentTime = d.seekTime; },
   };
   for (const [action, fn] of Object.entries(handlers)) {
     try { navigator.mediaSession.setActionHandler(action, fn); } catch { /* action non supportée */ }
@@ -671,7 +672,7 @@ function bindPlayer() {
   seek.addEventListener("change", () => {
     const dur = media.duration;
     seeking = false;
-    if (guestBlocked()) { updateTime(); return; }
+    if (guestBlocked() || !hostAllowed("seek")) { updateTime(); return; }
     if (isFinite(dur)) media.currentTime = (seek.value / 1000) * dur;
   });
 

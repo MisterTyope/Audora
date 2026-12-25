@@ -156,11 +156,11 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
         session = new MediaSession(this, "Audora");
         session.setCallback(new MediaSession.Callback() {
-            @Override public void onPlay() { play(); }
-            @Override public void onPause() { pause(); }
+            @Override public void onPlay() { if (hostAllowed("toggle")) play(); }
+            @Override public void onPause() { if (hostAllowed("toggle")) pause(); }
             @Override public void onSkipToNext() { next(false); }
             @Override public void onSkipToPrevious() { prev(); }
-            @Override public void onSeekTo(long pos) { seek((int) pos); }
+            @Override public void onSeekTo(long pos) { if (hostAllowed("seek")) seek((int) pos); }
             @Override public void onStop() { pause(); }
         });
         session.setActive(true);
@@ -175,12 +175,12 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             case ACTION_PLAY_QUEUE:
                 playQueue(intent.getIntArrayExtra("ids"), intent.getIntExtra("index", 0), intent.getBooleanExtra("shuffle", false));
                 break;
-            case ACTION_TOGGLE: toggle(); break;
-            case ACTION_PLAY: play(); break;
-            case ACTION_PAUSE: pause(); break;
+            case ACTION_TOGGLE: if (hostAllowed("toggle")) toggle(); break;
+            case ACTION_PLAY: if (hostAllowed("toggle")) play(); break;
+            case ACTION_PAUSE: if (hostAllowed("toggle")) pause(); break;
             case ACTION_NEXT: next(false); break;
             case ACTION_PREV: prev(); break;
-            case ACTION_SEEK: seek(intent.getIntExtra("ms", 0)); break;
+            case ACTION_SEEK: if (hostAllowed("seek")) seek(intent.getIntExtra("ms", 0)); else publish(); break;
             case ACTION_SHUFFLE: setShuffle(!shuffle); break;
             case ACTION_REPEAT: cycleRepeat(); break;
             case ACTION_PLAY_NEXT: insertNext(intent.getIntExtra("id", -1)); break;
@@ -399,6 +399,31 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             }
             guestTrack = null;
         });
+    }
+
+    // Seance, hote : le relais gratuit accepte 250 messages par jour et par connexion, donc pas de
+    // lecture/pause en rafale (3 s) ni de deplacements a repetition dans le morceau (30 s).
+    private long lastHostToggle, lastHostSeek;
+
+    private boolean hostAllowed(String kind) {
+        if (!Social.get(this).hosting()) return true;
+        long now = System.currentTimeMillis();
+        boolean seekKind = "seek".equals(kind);
+        long wait = (seekKind ? lastHostSeek + 30_000 : lastHostToggle + 3_000) - now;
+        if (wait > 0) {
+            MainActivity activity = MainActivity.current;
+            if (activity != null) {
+                try {
+                    activity.emit("toast", new JSONObject().put("message", seekKind
+                            ? "Pendant une séance, tu pourras te déplacer dans le morceau dans " + ((wait + 999) / 1000) + " s"
+                            : "Patiente un instant avant de relancer ou mettre en pause").toString());
+                } catch (Exception ignored) {
+                }
+            }
+            return false;
+        }
+        if (seekKind) lastHostSeek = now; else lastHostToggle = now;
+        return true;
     }
 
     /** Hote : annonce le titre en cours tout de suite (seance qui commence). */

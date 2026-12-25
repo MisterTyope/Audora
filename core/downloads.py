@@ -243,7 +243,14 @@ class DownloadManager:
                 tmp = self._state_path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     json.dump(data, f, ensure_ascii=False)
-                os.replace(tmp, self._state_path)
+                for attempt in range(5):  # fichier tenu un instant par Windows (antivirus, lecture) : on reessaie
+                    try:
+                        os.replace(tmp, self._state_path)
+                        break
+                    except PermissionError:
+                        if attempt == 4:
+                            raise
+                        time.sleep(0.05 * (attempt + 1))
             except OSError:
                 pass
 

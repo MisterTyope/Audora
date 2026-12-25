@@ -82,7 +82,7 @@ const ACTIONS = {
   },
   "lyric-seek": (el) => {
     const line = lyricsState.lines[+el.dataset.index];
-    if (line) { media.currentTime = line.t; if (media.paused) media.play().catch(() => {}); }
+    if (line && !guestBlocked() && hostAllowed("seek")) { media.currentTime = line.t; if (media.paused) media.play().catch(() => {}); }
   },
   "lyrics-retry": () => loadLyrics(true),
   "lyrics-offset": (el) => shiftLyrics(el.dataset.delta),

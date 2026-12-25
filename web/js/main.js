@@ -45,7 +45,7 @@ function frequentTracks() {
 function runPlayerAction({ action, track, fraction }) {
   switch (action) {
     case "toggle": togglePlay(); break;
-    case "seek": if (isFinite(media.duration)) media.currentTime = (fraction || 0) * media.duration; break;
+    case "seek": if (isFinite(media.duration) && !guestBlocked() && hostAllowed("seek")) media.currentTime = (fraction || 0) * media.duration; break;
     case "next": next(); break;
     case "prev": prev(); break;
     case "shuffle":

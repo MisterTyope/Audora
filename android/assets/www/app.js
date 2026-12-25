@@ -1011,13 +1011,17 @@ VIEWS.friends = () => {
   html += `<section class="settings-section"><h2>Mes amis</h2>
     ${friends.map((f) => `<div class="friend-line"><div class="friend-avatar">${esc((f.name || "?").charAt(0).toUpperCase())}</div>
       <div style="min-width:0"><div class="row-title">${esc(f.name || "Invitation envoyée")}</div>
-        <div class="row-sub">${f.confirmed ? "Ami" : `En attente : code ${esc(f.code || "")}`}</div></div>
+        <div class="row-sub">${f.confirmed ? "Ami" : `En attente : code ${esc(f.code || "")} (encore ${Math.max(1, Math.ceil(((f.expires || 0) - Date.now() / 1000) / 60))} min)`}</div></div>
       <button class="icon-btn" data-action="friend-remove" data-id="${esc(f.id)}" aria-label="Retirer">${icon("close")}</button></div>`).join("")
       || `<p class="hint">Pas encore d'amis sur Audora : invite-les avec un code.</p>`}
     <div class="soc-actions"><button class="btn primary" data-action="friend-invite">${icon("plus")}Inviter un ami</button>
       <button class="btn" data-action="friend-join">J'ai un code</button></div>
     <p class="hint" style="margin-top:12px">Ton nom pour tes amis : <b>${esc(st.me?.name || "")}</b>
-      <button class="btn small" data-action="friend-name" style="margin-left:6px">Changer</button></p></section>`;
+      <button class="btn small" data-action="friend-name" style="margin-left:6px">Changer</button></p>
+    <div class="setting-row" style="margin-top:14px"><div><div class="label">Notifications instantanées</div>
+        <div class="desc">Reçois tout de suite les musiques et invitations, même appli fermée. Android affiche alors une petite
+          notification permanente (tu peux la masquer). Sans ça : environ toutes les 15 minutes.</div></div>
+      <button class="switch${S.lib.friends_live !== false ? " on" : ""}" data-action="toggle-friends-live" aria-label="Notifications instantanées"></button></div></section>`;
   return html;
 };
 
@@ -1106,11 +1110,17 @@ const socialActions = {
       const code = await social("create_invite");
       loadSocial();
       openSheet(`<div class="sheet-head"><div class="row-title" style="font-size:17px">Inviter un ami</div></div>
-        <p class="confirm-text">Donne-lui ce code. Dans son Audora, sur téléphone ou PC : <b>Amis › J'ai un code</b>. Valable 12 heures.</p>
+        <p class="confirm-text">Donne-lui ce code. Dans son Audora, sur téléphone ou PC : <b>Amis › J'ai un code</b>. Valable 15 minutes : sans réponse d'ici là, l'invitation s'annule.</p>
         <div class="invite-code">${esc(code)}</div>
         <div class="confirm-actions"><button class="btn" data-action="share-code" data-code="${esc(code)}">Partager</button>
           <button class="btn primary" data-action="close-sheet-btn">OK</button></div>`);
     } catch (e) { toast(e.message, "error"); }
+  },
+  "toggle-friends-live": () => {
+    S.lib.friends_live = S.lib.friends_live === false;
+    A.setSetting("friends_live", String(S.lib.friends_live));
+    toast(S.lib.friends_live ? "Notifications instantanées activées" : "Messages des amis relevés environ toutes les 15 minutes");
+    refresh();
   },
   "share-code": (el) => {
     const text = `Rejoins-moi sur Audora ! Dans Amis › J'ai un code : ${el.dataset.code}`;
@@ -1477,6 +1487,7 @@ window.onNative = (name, data) => {
       break;
     case "ytdl": onPhoneDownload(data || {}); break;
     case "social": loadSocial(); break;
+    case "open_view": if (data?.view) go(data.view); break;
     case "social_emoji": showEmoji(data || {}); break;
     case "update":
       S.updating = data?.status;

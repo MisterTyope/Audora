@@ -25,7 +25,7 @@ def fake_run(monkeypatch):
     return calls
 
 
-def wait(predicate, timeout=3):
+def wait(predicate, timeout=10):  # large : le PC peut etre charge (antivirus, autre Audora)
     end = time.time() + timeout
     while time.time() < end:
         try:

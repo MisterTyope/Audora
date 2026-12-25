@@ -8,7 +8,7 @@ Chaque paire d'amis a une cle secrete, et un canal ("topic") qui en est derive :
 d'autre ne peut le trouver ni lire ce qui y passe. Une seance d'ecoute a sa propre cle et son
 canal, transmis aux invites par leur canal d'amis. Seul celui qui lance la seance la pilote.
 
-Devenir amis : l'un cree un code (10 caracteres, valable 12 heures), l'autre le saisit. Le code
+Devenir amis : l'un cree un code (10 caracteres, valable 15 minutes), l'autre le saisit. Le code
 sert a trouver et dechiffrer un message depose sur le relais, qui contient la cle de l'amitie.
 """
 
@@ -31,10 +31,11 @@ log = logging.getLogger("audora")
 
 RELAY = "https://ntfy.sh"
 STATE_PATH = os.path.join(config.DATA_DIR, "amis.json")
-INVITE_TTL = 12 * 3600          # duree de conservation des messages par le relais
-SESSION_INVITE_TTL = 6 * 3600
+MESSAGE_TTL = 12 * 3600         # duree de conservation des messages par le relais (fixee par ntfy.sh)
+INVITE_TTL = 15 * 60            # code d'ami pas utilise a temps : l'invitation s'annule
+SESSION_INVITE_TTL = 15 * 60    # invitation a une seance pas acceptee a temps : elle disparait
 STATE_MAX_AGE = 120             # commande de lecture plus ancienne : ignoree (rattrapage)
-HEARTBEAT = 45                  # l'hote rappelle ou il en est, pour corriger les petits ecarts
+HEARTBEAT = 300                 # l'hote rappelle ou il en est (petits ecarts) ; rare : 250 messages/jour sur ntfy.sh
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O ni 1/I : rien a confondre
 REACTIONS = {"like", "dislike", "downloaded"}
 EMOJIS = ["❤️", "🔥", "😂", "😍", "👏", "🎶"]
@@ -145,7 +146,14 @@ class Social:
             tmp = self._path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, self._path)
+            for attempt in range(5):  # fichier tenu un instant par Windows (antivirus, indexation) : on reessaie
+                try:
+                    os.replace(tmp, self._path)
+                    return
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.05 * (attempt + 1))
 
     def _friend(self, fid):
         return next((f for f in self.data["friends"] if f["id"] == fid), None)
@@ -154,12 +162,25 @@ class Social:
         me = self.data["me"]
         return {me["id"], *me.get("aliases", [])}
 
+    def _expire_invites(self):
+        """Code d'ami pas utilise a temps : l'invitation s'annule (une minute de marge pour la reponse)."""
+        with self._lock:
+            limit = time.time() - INVITE_TTL - 60
+            kept = [f for f in self.data["friends"] if f.get("confirmed") or f.get("added", 0) > limit]
+            if len(kept) != len(self.data["friends"]):
+                self.data["friends"] = kept
+                self._save()
+                return True
+        return False
+
     def state(self):
         """Ce que l'interface affiche (jamais les cles)."""
+        self._expire_invites()
         with self._lock:
             now = time.time()
             friends = [{"id": f["id"], "name": f.get("name") or "", "confirmed": f.get("confirmed", False),
-                        "code": f.get("code") if not f.get("confirmed") else None} for f in self.data["friends"]]
+                        "code": f.get("code") if not f.get("confirmed") else None,
+                        "expires": None if f.get("confirmed") else f.get("added", now) + INVITE_TTL} for f in self.data["friends"]]
             session = None
             if self.session:
                 s = self.session
@@ -244,7 +265,7 @@ class Social:
     # --- Devenir amis ---
 
     def create_invite(self):
-        """Code a donner a un ami (valable 12 heures)."""
+        """Code a donner a un ami (valable 15 minutes)."""
         code = "".join(secrets.choice(CODE_ALPHABET) for _ in range(10))
         secret = secrets.token_bytes(32)
         fid = secrets.token_hex(8)
@@ -267,7 +288,7 @@ class Social:
             if message.get("event") == "message":
                 found = unseal(invite_key(code), message.get("message", "")) or found
         if not found or time.time() - found.get("t", 0) > INVITE_TTL:
-            raise ValueError("Code inconnu ou expiré : demande un nouveau code (il est valable 12 heures).")
+            raise ValueError("Code inconnu ou expiré : demande un nouveau code (il est valable 15 minutes).")
         if found.get("person") in self._my_ids():
             raise ValueError("C'est ton propre code : envoie-le à ton ami.")
         with self._lock:
@@ -484,7 +505,7 @@ class Social:
                                                   "note": str(msg.get("note") or "")[:280], "received": time.time(),
                                                   "status": None})
                     del self.data["inbox"][MAX_ITEMS:]
-                    if age < INVITE_TTL:
+                    if age < MESSAGE_TTL:
                         self._notify(f"{name} t'envoie « {track['title']} »{' (' + track['artist'] + ')' if track['artist'] else ''}.")
                 else:
                     return
@@ -619,6 +640,8 @@ class Social:
     def _heartbeat(self):
         while True:
             time.sleep(5)
+            if self._expire_invites():
+                self._changed(restart=True)
             s = self.session
             if s and s["host"] and s["members"] and self._last_state and time.time() - self._last_beat > HEARTBEAT:
                 try:

@@ -41,10 +41,11 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class Social {
     static final String RELAY = "https://ntfy.sh";
-    static final long INVITE_TTL = 12 * 3600;
-    static final long SESSION_INVITE_TTL = 6 * 3600;
+    static final long MESSAGE_TTL = 12 * 3600;       // conservation des messages par le relais (fixee par ntfy.sh)
+    static final long INVITE_TTL = 15 * 60;          // code d'ami pas utilise a temps : l'invitation s'annule
+    static final long SESSION_INVITE_TTL = 15 * 60;  // invitation a une seance pas acceptee a temps : elle disparait
     static final long STATE_MAX_AGE = 120;
-    static final long HEARTBEAT_MS = 45_000;
+    static final long HEARTBEAT_MS = 300_000;  // rare : le relais gratuit accepte 250 messages par jour et par connexion
     static final String CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     static final String[] EMOJIS = {"❤️", "🔥", "😂", "😍", "👏", "🎶"};
     private static final String CHANNEL = "friends";
@@ -58,6 +59,7 @@ public final class Social {
     private long lastBeat;
     private volatile int generation;
     private volatile boolean foreground;
+    private volatile boolean keepAlive;  // FriendsService : connexion gardee appli fermee
 
     static synchronized Social get(Context context) {
         if (instance == null) instance = new Social(context.getApplicationContext());
@@ -242,8 +244,27 @@ public final class Social {
         return ids;
     }
 
+    /** Code d'ami pas utilise a temps : l'invitation s'annule (une minute de marge). */
+    synchronized boolean expireInvites() {
+        double limit = System.currentTimeMillis() / 1000.0 - INVITE_TTL - 60;
+        JSONArray kept = new JSONArray();
+        JSONArray list = friends();
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject f = list.optJSONObject(i);
+            if (f != null && (f.optBoolean("confirmed") || f.optDouble("added", 0) > limit)) kept.put(f);
+        }
+        if (kept.length() == list.length()) return false;
+        try {
+            data.put("friends", kept);
+        } catch (Exception ignored) {
+        }
+        save();
+        return true;
+    }
+
     /** Ce que l'interface affiche (jamais les cles). */
     synchronized JSONObject state() {
+        expireInvites();
         JSONObject s = new JSONObject();
         try {
             JSONArray fl = new JSONArray();
@@ -251,7 +272,8 @@ public final class Social {
             for (int i = 0; i < list.length(); i++) {
                 JSONObject f = list.getJSONObject(i);
                 fl.put(new JSONObject().put("id", f.optString("id")).put("name", f.optString("name"))
-                        .put("confirmed", f.optBoolean("confirmed")).put("code", f.optBoolean("confirmed") ? JSONObject.NULL : f.opt("code")));
+                        .put("confirmed", f.optBoolean("confirmed")).put("code", f.optBoolean("confirmed") ? JSONObject.NULL : f.opt("code"))
+                        .put("expires", f.optBoolean("confirmed") ? JSONObject.NULL : (Object) (f.optDouble("added", 0) + INVITE_TTL)));
             }
             s.put("me", new JSONObject().put("name", me().optString("name")));
             s.put("friends", fl);
@@ -340,7 +362,7 @@ public final class Social {
             }
         }
         if (found == null || System.currentTimeMillis() / 1000.0 - found.optDouble("t", 0) > INVITE_TTL) {
-            throw new Exception("Code inconnu ou expiré : demande un nouveau code (il est valable 12 heures).");
+            throw new Exception("Code inconnu ou expiré : demande un nouveau code (il est valable 15 minutes).");
         }
         if (myIds().contains(found.optString("person"))) throw new Exception("C'est ton propre code : envoie-le à ton ami.");
         synchronized (this) {
@@ -667,7 +689,7 @@ public final class Social {
                 }
                 save();
             }
-            if (!mine && age < INVITE_TTL) {
+            if (!mine && age < MESSAGE_TTL) {
                 notify(name + " t'envoie « " + track.optString("title") + " »"
                         + (track.optString("artist").isEmpty() ? "" : " (" + track.optString("artist") + ")") + ".");
             }
@@ -811,7 +833,10 @@ public final class Social {
     private void changed(boolean restart) {
         MainActivity activity = MainActivity.current;
         if (activity != null) activity.emit("social", "null");
-        if (restart) restartListening();
+        if (restart) {
+            restartListening();
+            if (MainActivity.visible) FriendsService.update(context);  // premier ami ajoute, dernier retire...
+        }
     }
 
     private void emitEmoji(String name, String value, boolean self) {
@@ -857,8 +882,13 @@ public final class Social {
         restartListening();
     }
 
+    void setKeepAlive(boolean on) {
+        keepAlive = on;
+        restartListening();
+    }
+
     private boolean shouldListen() {
-        return foreground || session != null;
+        return foreground || keepAlive || session != null;
     }
 
     synchronized void restartListening() {

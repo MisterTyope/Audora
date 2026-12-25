@@ -116,6 +116,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         visible = true;
         current = this;
         Social.get(this).setForeground(true);  // messages des amis en direct tant que l'appli est ouverte
+        FriendsService.update(this);  // et appli fermee, si le reglage est active
         if (waitingInstallPermission) {
             // Retour de l'ecran "Installer des applis inconnues".
             waitingInstallPermission = false;
@@ -130,6 +131,23 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         PlayerService service = PlayerService.instance;
         if (service != null) onPlayerState(service.state());
         emit("resume", "null");
+        openRequestedView(getIntent());
+    }
+
+    /** Notification d'un ami touchee : on ouvre l'onglet Amis. */
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        openRequestedView(intent);
+    }
+
+    private void openRequestedView(Intent intent) {
+        String view = intent == null ? null : intent.getStringExtra("view");
+        if ("friends".equals(view)) {
+            intent.removeExtra("view");
+            emit("open_view", "{\"view\":\"friends\"}");
+        }
     }
 
     @Override
@@ -565,6 +583,12 @@ public class MainActivity extends Activity implements PlayerService.Listener {
                 lib.put(key, "true".equals(value));
                 lib.save();
                 if (PlayerService.instance != null) PlayerService.instance.refreshGain();
+                return;
+            }
+            else if ("friends_live".equals(key)) {
+                lib.put(key, "true".equals(value));
+                lib.save();
+                FriendsService.update(MainActivity.this);
                 return;
             }
             else if ("background_sync".equals(key)) {

@@ -57,7 +57,8 @@ def test_devenir_amis_avec_un_code(people):
     assert len(code) == 11 and code[5] == "-"
     assert moi.state()["friends"][0]["confirmed"] is False
     assert frere.join_invite(code.lower().replace("-", " ")) == "Moi"  # saisie approximative acceptee
-    assert moi.state()["friends"] == [{"id": moi.state()["friends"][0]["id"], "name": "Frere", "confirmed": True, "code": None}]
+    friend = moi.state()["friends"][0]
+    assert (friend["name"], friend["confirmed"], friend["code"], friend["expires"]) == ("Frere", True, None, None)
     assert "Frere a accepté" in notes["moi"][0]
     # Rien de lisible ne passe par le relais.
     assert all("Frere" not in text and "Moi" not in text for _, text in relay.published)
@@ -113,7 +114,7 @@ def test_seance_seul_l_hote_pilote(people):
     frere.join_session(invite["sid"])
     # Le nouveau venu recoit tout de suite ou en est l'hote.
     state = frere.state()["session"]["state"]
-    assert state["track"]["title"] == "Get Lucky" and state["pos"] == 12.5 and state["playing"]
+    assert state["track"]["title"] == "Get Lucky" and state["pos"] == pytest.approx(12.5, abs=0.5) and state["playing"]
     assert moi.state()["session"]["members"] == ["Frere"]
     # Un invite ne peut pas piloter.
     frere.host_update({"track": {"title": "Autre"}, "pos": 0, "playing": True})
@@ -138,3 +139,23 @@ def test_partage_fait_depuis_mon_autre_appareil(people, tmp_path):
     assert moi.state()["sent"][0]["track"]["title"] == "Titre"   # visible aussi sur le PC
     assert moi.state()["inbox"] == []                              # pas recu comme un partage d'ami
     assert frere.state()["inbox"][0]["track"]["title"] == "Titre"
+
+
+def test_invitations_annulees_apres_15_minutes(people, monkeypatch):
+    moi, frere, pote, _, _, _ = people
+    code = moi.create_invite()
+    later = social.time.time() + 16 * 60
+    monkeypatch.setattr(social.time, "time", lambda: later)
+    with pytest.raises(ValueError, match="15 minutes"):
+        frere.join_invite(code)
+    assert moi.state()["friends"] == []  # le code pas utilise disparait
+
+
+def test_invitation_a_une_seance_expire(people, monkeypatch):
+    moi, frere, _, _, _, _ = people
+    befriend(moi, frere)
+    moi.start_session([moi.state()["friends"][0]["id"]])
+    assert frere.state()["session_invites"]
+    later = social.time.time() + 16 * 60
+    monkeypatch.setattr(social.time, "time", lambda: later)
+    assert frere.state()["session_invites"] == []

@@ -65,7 +65,7 @@ VIEWS.friends = () => {
     ${friends.length ? `<div class="friend-list">${friends.map((f) => `<div class="panel friend-row">
         <div class="friend-avatar">${esc((f.name || "?").charAt(0).toUpperCase())}</div>
         <div style="min-width:0"><div class="row-title">${esc(f.name || "Invitation envoyée")}</div>
-          <div class="row-sub">${f.confirmed ? "Ami" : `En attente : code <strong>${esc(f.code || "")}</strong> (valable 12 h)`}</div></div>
+          <div class="row-sub">${f.confirmed ? "Ami" : `En attente : code <strong>${esc(f.code || "")}</strong> (encore ${Math.max(1, Math.ceil(((f.expires || 0) - Date.now() / 1000) / 60))} min)`}</div></div>
         <button class="icon-btn" data-action="friend-remove" data-id="${esc(f.id)}" title="Retirer">${icon("close")}</button></div>`).join("")}</div>`
       : `<p class="muted">Pas encore d'amis sur Audora : invite-les avec un code.</p>`}
     <div class="actions" style="margin-top:12px"><button class="btn primary" data-action="friend-invite">${icon("plus")}Inviter un ami</button>
@@ -184,7 +184,7 @@ async function showInviteCode() {
   openModal(`<h2>Inviter un ami</h2>
     <p>Donne-lui ce code (par message, à voix haute…). Dans son Audora, sur PC ou téléphone : <strong>Amis › J'ai un code</strong>.</p>
     <div class="invite-code">${esc(code)}</div>
-    <p class="muted">Valable 12 heures, pour une seule personne.</p>
+    <p class="muted">Valable 15 minutes, pour une seule personne : sans réponse d'ici là, l'invitation s'annule.</p>
     <div class="actions"><button type="button" class="btn" id="copy-code">Copier</button><button type="submit" class="btn primary">OK</button></div>`);
   $("#copy-code")?.addEventListener("click", () => {
     navigator.clipboard.writeText(`Rejoins-moi sur Audora ! Dans Amis › J'ai un code : ${code}`)
@@ -216,6 +216,39 @@ function hostBroadcast() {
   }, 300);
 }
 for (const ev of ["play", "pause", "seeked", "loadedmetadata"]) media.addEventListener(ev, hostBroadcast);
+
+// Le relais gratuit accepte 250 messages par jour et par connexion : pendant une seance, l'hote ne
+// peut pas enchainer lecture/pause (3 s d'attente) ni avancer/reculer a tout bout de champ (30 s).
+const HOST_COOLDOWN = { toggle: 3000, seek: 30000 };
+const hostLast = { toggle: 0, seek: 0 };
+
+/** Vrai si l'action est permise maintenant (toujours, hors seance). */
+function hostAllowed(kind) {
+  if (!isHost()) return true;
+  const wait = hostLast[kind] + HOST_COOLDOWN[kind] - Date.now();
+  if (wait > 0) {
+    toast(kind === "seek" ? `Pendant une séance, tu pourras te déplacer dans le morceau dans ${Math.ceil(wait / 1000)} s`
+      : "Patiente un instant avant de relancer ou mettre en pause");
+    return false;
+  }
+  hostLast[kind] = Date.now();
+  if (kind === "seek") lockSeekBar();
+  if (kind === "toggle") lockButton($("#btn-play"), HOST_COOLDOWN.toggle);
+  return true;
+}
+
+function lockButton(el, ms) {
+  if (!el) return;
+  el.disabled = true;
+  setTimeout(() => { el.disabled = false; }, ms);
+}
+
+function lockSeekBar() {
+  const seek = $("#seek");
+  seek.disabled = true;
+  seek.title = "Pendant une séance : une fois toutes les 30 secondes";
+  setTimeout(() => { seek.disabled = false; seek.title = ""; }, HOST_COOLDOWN.seek);
+}
 
 // ---------- Seance : les invites ----------
 
