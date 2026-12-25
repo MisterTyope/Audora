@@ -288,6 +288,9 @@ class Api:
     def set_config(self, key, value):
         if key not in config.EDITABLE_KEYS:
             raise ValueError(f"Réglage inconnu : {key}")
+        if key == "sidebar":  # barre de gauche : seulement des elements connus, dans l'ordre choisi
+            value = [{"id": str(x.get("id"))[:20], "visible": bool(x.get("visible", True))}
+                     for x in (value if isinstance(value, list) else [])[:30] if isinstance(x, dict)]
         self._app.config.set(key, value)
         return self._app.config.public()
 

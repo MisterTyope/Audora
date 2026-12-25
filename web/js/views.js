@@ -596,6 +596,7 @@ function dlItemHTML(j) {
 function updateBadge() {
   const n = S.downloads.filter((j) => ACTIVE_STATUSES.includes(j.status)).length;
   const badge = $("#dl-badge");
+  if (!badge) return;  // "Telechargements" masque dans la barre de gauche
   badge.hidden = !n;
   badge.textContent = n;
 }
@@ -625,6 +626,7 @@ VIEWS.settings = () => {
         <div class="setting-value">Caméléon prend la couleur de la pochette en cours de lecture.</div>
         <div class="themes">${THEMES.map(themeCardHTML).join("")}</div>
       </div>
+      ${navSettingHTML()}
       <div class="panel setting">
         <div class="setting-text"><div class="setting-name">Lancer Audora au démarrage du PC</div>
           <div class="setting-value">Audora s'ouvre tout seul, réduit dans la barre des tâches, quand tu allumes ton PC.</div></div>

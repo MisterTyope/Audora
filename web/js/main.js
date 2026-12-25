@@ -108,6 +108,7 @@ async function init() {
   applyLibrary(state);
   S.downloads = state.downloads;
   S.config = state.config;
+  renderNav();  // ordre et elements choisis dans les Reglages
   S.bridge = state.bridge;
   S.autostart = !!state.autostart;
   S.engine = state.engine;
