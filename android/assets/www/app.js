@@ -1638,7 +1638,7 @@ function decideCard(choice) {
   d.moving = true;
   const step = { s, choice, uid: logCardPreview(choice), weeklyAt: SUG.weekly ? SUG.weekly.items.indexOf(s) : -1 };
   $("#deck-card")?.classList.add(`out-${choice}`);
-  if (choice === "yes") { d.kept++; if (A.suggestKeep) A.suggestKeep(s.artist, s.title); keepSuggestion(s); }
+  if (choice === "yes") { d.kept++; keepSuggestion(s); }
   else if (choice === "no") {
     A.suggestDismiss(s.artist, s.title, dismissDetails(s));
     if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== s);
@@ -1662,8 +1662,8 @@ function undoCard() {
     const queued = SUG.queue.findIndex((q) => q.s === last.s);
     if (queued < 0) { toast(`« ${last.s.title} » est déjà en téléchargement`); drawDeckFoot(); return; }
     SUG.queue.splice(queued, 1);
+    saveKeepQueue();
     d.kept--;
-    if (A.suggestUnkeep) A.suggestUnkeep(last.s.artist, last.s.title);
   } else if (last.choice === "no") {
     if (A.suggestUndismiss) A.suggestUndismiss(last.s.artist, last.s.title);
     const w = SUG.weekly;
@@ -1676,10 +1676,28 @@ function undoCard() {
   drawDeck();
 }
 
+/** Titres gardés pas encore partis en téléchargement : enregistrés, pour reprendre si l'appli est fermée. */
+const KEEP_QUEUE_KEY = "audora_keep_queue";
+
+function saveKeepQueue() {
+  const waiting = (SUG.inFlight ? [SUG.inFlight] : []).concat(SUG.queue.map((q) => q.s));
+  try { localStorage.setItem(KEEP_QUEUE_KEY, JSON.stringify(waiting)); } catch { /* stockage indisponible */ }
+}
+
+function resumeKeepQueue() {
+  let waiting = [];
+  try { waiting = JSON.parse(localStorage.getItem(KEEP_QUEUE_KEY) || "[]"); } catch { /* liste illisible */ }
+  if (!Array.isArray(waiting) || !waiting.length || !A.ytDownload) return;
+  for (const s of waiting) if (s && s.title) keepSuggestion(s);
+  toast(waiting.length > 1 ? `${waiting.length} titres gardés reprennent leur téléchargement` : `« ${waiting[0].title} » reprend son téléchargement`);
+}
+
 /** "Garder" : une recherche YouTube à la fois, espacées, puis téléchargement sur le téléphone.
- *  Chaque titre attend quelques secondes avant de partir : on peut encore l'annuler. */
+ *  Chaque titre attend quelques secondes avant de partir : on peut encore l'annuler.
+ *  Il n'est noté "gardé" (plus jamais reproposé) qu'une fois son téléchargement lancé. */
 function keepSuggestion(s) {
   SUG.queue.push({ s, at: Date.now() + UNDO_GRACE_MS });
+  saveKeepQueue();
   if (SUG.busy) return;
   SUG.busy = true;
   (async () => {
@@ -1688,6 +1706,7 @@ function keepSuggestion(s) {
       if (next.at > Date.now()) await new Promise((r) => setTimeout(r, next.at - Date.now()));
       if (SUG.queue[0] !== next) continue;  // annule entre-temps
       const item = SUG.queue.shift().s;
+      SUG.inFlight = item;  // reste enregistré jusqu'au lancement du téléchargement
       try {
         const data = await yt("ytSearch", `${item.artist} ${item.title}`);
         const results = (data.results || []).map(cleanResult);
@@ -1696,8 +1715,11 @@ function keepSuggestion(s) {
         const best = results.find((r) => Suggestions_key(r.artist).includes(want) || Suggestions_key(r.raw_title).includes(want)) || results[0];
         S.jobs[best.id] = { status: "downloading", progress: 0 };
         A.ytDownload(best.id, item.title, item.artist, best.raw_title || `${item.artist} - ${item.title}`, best.thumb || "");
+        if (A.suggestKeep) A.suggestKeep(item.artist, item.title);
         if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== item);
-      } catch (e) { toast(`« ${item.title} » : ${e.message}`, "error"); }
+      } catch (e) { toast(`« ${item.title} » : ${e.message}`, "error"); }  // pas noté gardé : il pourra être reproposé
+      SUG.inFlight = null;
+      saveKeepQueue();
       if (SUG.queue.length) await new Promise((r) => setTimeout(r, 4000));  // YouTube : pas de rafale
     }
     SUG.busy = false;
@@ -1726,7 +1748,6 @@ const suggestActions = {
     const t = refusedAt(el);
     if (!t) return;
     A.suggestUndismiss(t.artist, t.title);
-    if (A.suggestKeep) A.suggestKeep(t.artist, t.title);
     dropRefused(t);
     keepSuggestion(t);
     toast(`« ${t.title} » va être téléchargé`);
@@ -2163,3 +2184,4 @@ go("home");
 try { S.player = JSON.parse(A.state()); } catch { S.player = {}; }
 updatePlayer();
 loadSocial();
+resumeKeepQueue();
