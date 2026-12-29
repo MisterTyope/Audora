@@ -21,9 +21,10 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
 - **« Seulement la musique »** : les blancs et les passages parlés des clips sont coupés automatiquement.
 - **Pochette, artiste, genre et année** retrouvés tout seuls ; rangement par artiste.
 - Une extension pour navigateur envoie la vidéo en cours de lecture vers Audora en un clic.
-- **« Tu aimeras peut-être »** : après un téléchargement, 5 titres d'artistes similaires, de la même époque
-  si possible (Céline Dion › Garou, Lara Fabian…). Extrait de 30 s, Télécharger, Pas intéressé ou Tout
-  télécharger : rien ne se télécharge sans ton accord. Aussi sur l'Accueil et sur chaque page d'artiste.
+- **Ta découverte de la semaine** : chaque lundi, 10 titres d'artistes proches de ce que tu écoutes, à
+  parcourir en cartes : l'extrait de 30 s démarre tout seul, glisse à droite pour garder (téléchargé), à
+  gauche pour passer. Aussi après un téléchargement et sur chaque page d'artiste (« Découvrir des titres
+  comme… », de la même époque si possible). Rien ne se télécharge sans ton accord.
 
 ### Écouter
 - Bibliothèque par **titres, artistes, albums, vidéos** et **playlists** (glisser-déposer pour les ordonner).

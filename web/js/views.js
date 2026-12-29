@@ -81,6 +81,7 @@ VIEWS.home = () => {
       </div>
     </section>`;
 
+  html += weeklyTileHTML();  // "Ta decouverte de la semaine", bien en vue
   html += mixesShelfHTML(audio);
   html += genreShelvesHTML(audio);
   if (top.length) {
@@ -89,8 +90,6 @@ VIEWS.home = () => {
       <div class="tracklist">${top.map((t, i) => rowHTML(t, key, i)).join("")}</div></section>`;
   }
   if (artists.length) {
-    html += `<section class="section"><h2 class="section-title">Suggestions pour toi
-      <span class="muted suggest-why">d'après tes derniers artistes</span></h2><div class="suggest-box" data-home="1"></div></section>`;
     html += `<section class="section"><h2 class="section-title">Tes artistes
       <button class="more" data-action="nav" data-view="artists">Tout afficher</button></h2>
       <div class="shelf">${artists.map(artistCardHTML).join("")}</div></section>`;
@@ -186,8 +185,9 @@ VIEWS.artist = (name) => {
       <div class="grid wide">${videos.map((t, i) => cardHTML(t, vkey, i, { video: true })).join("")}</div></section>`;
   }
   if (tracks.length && name !== "Artiste inconnu") {
-    html += `<section class="section"><h2 class="section-title">Si tu aimes ${esc(name)}</h2>
-      <div class="suggest-box" data-seed-artist="${esc(name)}" data-seed-title="${esc(tracks[0].title)}"></div></section>`;
+    html += `<section class="section"><button class="panel discover-entry" data-action="deck-seed" data-artist="${esc(name)}" data-title="${esc(tracks[0].title)}">
+      ${coverHTML(all.find((t) => t.cover) || all[0], "round")}<div><div class="setting-name">Découvrir des artistes comme ${esc(name)}</div>
+      <div class="setting-value">Écoute un extrait de chaque titre et garde ce qui te plaît.</div></div>${icon("sparkle")}</button></section>`;
   }
   return html;
 };

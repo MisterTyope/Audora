@@ -791,16 +791,63 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .story-nav.next { right: 0; width: 65%; }
 @media (prefers-reduced-motion: reduce) { .story-slide { animation: none; } }
 
-/* ---------- Suggestions "Tu aimeras peut-etre" ---------- */
-.suggest-why { font: 500 13px var(--font-body); }
-.suggest-loading { display: flex; align-items: center; gap: 10px; }
-.suggest-list { display: flex; flex-direction: column; gap: 6px; }
-.suggest-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 6px 10px 6px 6px; border-radius: var(--radius-s, 10px); }
-.suggest-row:hover { background: var(--panel); }
-.suggest-row .actions { display: flex; align-items: center; gap: 6px; }
-.suggest-cover { position: relative; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; padding: 0; }
-.suggest-cover img, .suggest-cover .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
-.suggest-cover .preview-badge { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .35); opacity: 0; transition: opacity .15s; color: #fff; }
-.suggest-cover:hover .preview-badge, .suggest-cover:focus-visible .preview-badge { opacity: 1; }
-.suggest-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
-.suggest-foot .muted { font-size: 12px; margin-left: auto; }
+/* ---------- Decouverte : mix de la semaine et cartes a faire glisser ---------- */
+.weekly { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 24px; align-items: center; width: 100%; padding: 18px; text-align: left;
+  border-radius: var(--radius-l, 20px); color: var(--text);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 30%, var(--surface, var(--raise))), var(--surface, var(--raise)) 70%);
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .2s ease; }
+.weekly:hover { transform: translateY(-2px); }
+.weekly-collage { display: grid; grid-template-columns: 1fr 1fr; width: 180px; aspect-ratio: 1; border-radius: 14px; overflow: hidden;
+  box-shadow: 0 14px 34px rgb(0 0 0 / .35); background: var(--raise); }
+.weekly-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.weekly-collage img:only-child { grid-column: 1 / 3; grid-row: 1 / 3; }
+.weekly-kicker { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.weekly-kicker svg.ico { width: 16px; height: 16px; }
+.weekly-title { font: 800 30px/1.1 var(--font-display); letter-spacing: -.02em; margin: 6px 0 6px; }
+.weekly-sub { color: var(--text-2); font-size: 14px; margin-bottom: 14px; }
+.discover-entry { display: grid; grid-template-columns: 52px minmax(0, 1fr) 24px; gap: 14px; align-items: center; width: 100%; padding: 12px 16px; text-align: left; color: var(--text); }
+.discover-entry .cover { width: 52px; height: 52px; }
+.discover-entry > svg.ico { color: var(--accent); width: 22px; height: 22px; }
+.discover-entry:hover { border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+#dl-suggest { margin-top: 18px; }
+
+.deck { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: color-mix(in srgb, #000 72%, transparent); backdrop-filter: blur(8px); }
+.deck[hidden] { display: none; }
+.deck-frame { width: min(420px, 94vw); max-height: 94vh; display: flex; flex-direction: column; gap: 16px; }
+.deck-head { display: flex; justify-content: space-between; align-items: center; color: #fff; }
+.deck-name { font: 800 20px var(--font-display); }
+.deck-count { font-size: 13px; opacity: .7; }
+.deck-card { position: relative; border-radius: 22px; overflow: hidden; background: var(--surface, var(--raise)); box-shadow: 0 24px 60px rgb(0 0 0 / .5);
+  cursor: grab; touch-action: none; user-select: none; transition: transform .25s ease, opacity .25s ease; animation: deck-in .3s ease both; }
+.deck-card.dragging { transition: none; cursor: grabbing; }
+@keyframes deck-in { from { transform: scale(.92); opacity: 0; } }
+.deck-card.out-yes { transform: translateX(140%) rotate(18deg) !important; opacity: 0; }
+.deck-card.out-no { transform: translateX(-140%) rotate(-18deg) !important; opacity: 0; }
+.deck-card.out-later { transform: translateY(-130%) !important; opacity: 0; }
+.deck-cover { position: relative; aspect-ratio: 1; background: var(--raise); }
+.deck-cover img, .deck-cover .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.deck-stamp { position: absolute; top: 22px; padding: 6px 14px; border: 3px solid; border-radius: 10px; font: 800 22px var(--font-display); opacity: 0; transition: opacity .15s; }
+.deck-stamp.keep { left: 20px; color: #4ade80; transform: rotate(-12deg); }
+.deck-stamp.skip { right: 20px; color: #f87171; transform: rotate(12deg); }
+.deck-card.to-keep .deck-stamp.keep, .deck-card.to-skip .deck-stamp.skip { opacity: 1; }
+.deck-info { padding: 16px 20px 18px; }
+.deck-title { font: 800 22px/1.2 var(--font-display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-artist { color: var(--text-2); margin-top: 4px; }
+.deck-progress { height: 3px; border-radius: 2px; background: var(--raise); margin-top: 14px; overflow: hidden; }
+.deck-progress span { display: block; height: 100%; width: 0; background: var(--accent); }
+.deck-actions { display: flex; justify-content: center; align-items: center; gap: 22px; }
+.deck-btn { width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center; background: var(--surface, var(--raise));
+  box-shadow: 0 10px 24px rgb(0 0 0 / .35); transition: transform .15s ease; }
+.deck-btn:hover { transform: scale(1.08); }
+.deck-btn svg.ico { width: 28px; height: 28px; }
+.deck-btn.no { color: #f87171; }
+.deck-btn.yes { color: #4ade80; width: 72px; height: 72px; }
+.deck-btn.later { width: 52px; height: 52px; color: var(--text-2); }
+.deck-btn.later svg.ico { width: 22px; height: 22px; }
+.deck-hint { text-align: center; font-size: 12px; color: rgb(255 255 255 / .6); }
+.deck-empty { background: var(--surface, var(--raise)); border-radius: 22px; padding: 40px 28px; text-align: center; color: var(--text); }
+.deck-empty h2 { font: 800 24px var(--font-display); margin: 12px 0 8px; }
+.deck-empty p { color: var(--text-2); }
+.deck-done svg.ico { width: 40px; height: 40px; color: var(--accent); }
+.deck-end-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
+@media (prefers-reduced-motion: reduce) { .deck-card { transition: none; animation: none; } }

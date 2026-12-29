@@ -9,6 +9,7 @@ extraits de 30 s servent d'apercu : YouTube n'est contacte qu'au clic sur "Telec
 Jamais rien n'est telecharge tout seul.
 """
 
+import datetime
 import json
 import logging
 import os
@@ -22,7 +23,8 @@ from .genres import _PAUSE, _get, _key, _simple_title
 log = logging.getLogger("audora")
 
 STATE_PATH = os.path.join(config.DATA_DIR, "suggestions.json")
-COUNT = 5            # suggestions affichees a la fois (choix de l'utilisateur)
+COUNT = 5            # suggestions demandees a la fois par artiste
+WEEKLY_SIZE = 10     # titres du "mix decouverte de la semaine"
 MAX_RELATED = 20     # artistes proches demandes a Deezer
 ERA_YEARS = 6        # "meme epoque" : sorti a +/- 6 ans pres
 CACHE_SECONDS = 6 * 3600
@@ -171,6 +173,41 @@ class Suggestions:
             "preview": chosen.get("preview") or "",
             "year": chosen_year,
         }
+
+    @staticmethod
+    def week_key(now=None):
+        """Lundi de la semaine en cours : le mix change chaque lundi."""
+        day = datetime.date.fromtimestamp(now or time.time())
+        return (day - datetime.timedelta(days=day.weekday())).isoformat()
+
+    def weekly(self, seeds, now=None):
+        """"Ta decouverte de la semaine" : 10 titres, les memes toute la semaine (sans ce qu'on a
+        recupere ou refuse depuis)."""
+        week = self.week_key(now)
+        saved = self.data.get("weekly") or {}
+        if saved.get("week") != week or not saved.get("items"):
+            lists = []
+            for artist in seeds[:4]:
+                try:
+                    lists.append(self.for_artist(artist) + self.for_artist(artist, page=1))
+                except Exception as exc:
+                    log.info("Mix de la semaine : %s (%s)", artist, exc)
+            items, seen = [], set()
+            for i in range(WEEKLY_SIZE):
+                for found in lists:
+                    if i < len(found) and len(items) < WEEKLY_SIZE:
+                        key = track_key(found[i]["artist"], found[i]["title"])
+                        if key not in seen:
+                            seen.add(key)
+                            items.append(found[i])
+            if not items:
+                return {"week": week, "items": [], "seeds": seeds[:4]}
+            saved = {"week": week, "items": items, "seeds": seeds[:4]}
+            with self._lock:
+                self.data["weekly"] = saved
+                self._save()
+        owned = self._owned()
+        return {**saved, "items": [x for x in saved["items"] if track_key(x["artist"], x["title"]) not in owned]}
 
     def for_home(self, seeds, page=0):
         """"Suggestions pour toi" : un peu de chaque artiste du moment, sans doublon."""

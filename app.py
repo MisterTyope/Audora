@@ -592,6 +592,27 @@ class Api:
             journal.log.info("Suggestions impossibles : %s", exc)
             return []
 
+    def suggestions_weekly(self):
+        """"Ta decouverte de la semaine", d'apres ce que tu as le plus ecoute ces 30 derniers jours."""
+        since = time.time() - 30 * 86400
+        listened = {}
+        for l in self._app.library.listens():
+            if l["t"] >= since and l.get("ar") and l["ar"] != "Artiste inconnu":
+                listened[l["ar"]] = listened.get(l["ar"], 0) + l["s"]
+        seeds = sorted(listened, key=listened.get, reverse=True)
+        tracks = [t for t in self._app.library.list_tracks() if t["kind"] == "audio" and t["artist"] != "Artiste inconnu"]
+        # Pas encore assez d'ecoutes notees : les plus ecoutes et les derniers telecharges.
+        for t in sorted(tracks, key=lambda t: (t.get("play_count") or 0, t.get("added_at") or 0), reverse=True):
+            if len(seeds) >= 4:
+                break
+            if t["artist"] not in seeds:
+                seeds.append(t["artist"])
+        try:
+            return self._app.suggestions.weekly(seeds[:4])
+        except Exception as exc:
+            journal.log.info("Mix de la semaine impossible : %s", exc)
+            return {"week": "", "items": [], "seeds": []}
+
     def suggestion_dismiss(self, artist, title):
         self._app.suggestions.dismiss(str(artist), str(title))
 

@@ -77,3 +77,17 @@ def test_accueil_mélange_sans_doublon_et_peu_de_requetes(monkeypatch, tmp_path)
     before = len(calls)
     s.for_artist("Céline Dion")  # deja demande : rien de plus a Deezer
     assert len(calls) == before
+
+
+def test_mix_de_la_semaine_stable_puis_renouvele_le_lundi(monkeypatch, tmp_path):
+    get, calls = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    monday = suggestions.datetime.datetime(2027, 1, 4, 10).timestamp()
+    first = s.weekly(["Céline Dion"], now=monday)
+    assert first["week"] == "2027-01-04" and len(first["items"]) == 8  # les 8 artistes proches du faux Deezer
+    asked = len(calls)
+    friday = s.weekly(["Céline Dion"], now=monday + 4 * 86400)
+    assert friday["items"] == first["items"] and len(calls) == asked  # meme mix, rien redemande
+    s.dismiss(first["items"][0]["artist"], first["items"][0]["title"])
+    assert len(s.weekly(["Céline Dion"], now=monday + 4 * 86400)["items"]) == 7  # refuse : retire du mix
+    assert s.weekly(["Céline Dion"], now=monday + 7 * 86400)["week"] == "2027-01-11"

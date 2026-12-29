@@ -218,6 +218,55 @@ final class Suggestions {
                 .put("year", chosenYear == null ? JSONObject.NULL : chosenYear);
     }
 
+    /** Lundi de la semaine en cours : le mix change chaque lundi. */
+    static String weekKey() {
+        java.util.Calendar c = java.util.Calendar.getInstance();
+        int shift = (c.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7;  // lundi = 0
+        c.add(java.util.Calendar.DAY_OF_MONTH, -shift);
+        return String.format(Locale.ROOT, "%04d-%02d-%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1,
+                c.get(java.util.Calendar.DAY_OF_MONTH));
+    }
+
+    /** "Ta decouverte de la semaine" : 10 titres, les memes toute la semaine. */
+    static JSONObject weekly(Context context, JSONArray seeds) throws Exception {
+        Library lib = Library.get(context);
+        String week = weekKey();
+        Object saved = lib.opt("suggest_weekly");
+        JSONObject mix = saved instanceof JSONObject ? (JSONObject) saved : null;
+        if (mix == null || !week.equals(mix.optString("week")) || mix.optJSONArray("items") == null || mix.optJSONArray("items").length() == 0) {
+            List<JSONArray> lists = new ArrayList<>();
+            for (int i = 0; i < Math.min(4, seeds.length()); i++) {
+                try {
+                    JSONArray a = forArtist(context, seeds.optString(i), null, 0), b = forArtist(context, seeds.optString(i), null, 1);
+                    for (int j = 0; j < b.length(); j++) a.put(b.get(j));
+                    lists.add(a);
+                } catch (Exception ignored) {
+                }
+            }
+            JSONArray items = new JSONArray();
+            Set<String> seen = new HashSet<>();
+            for (int i = 0; i < 10 && items.length() < 10; i++) {
+                for (JSONArray found : lists) {
+                    JSONObject s = found.optJSONObject(i);
+                    if (s != null && items.length() < 10 && seen.add(trackKey(s.optString("artist"), s.optString("title")))) items.put(s);
+                }
+            }
+            mix = new JSONObject().put("week", week).put("items", items).put("seeds", seeds);
+            if (items.length() > 0) {
+                lib.put("suggest_weekly", mix);
+                lib.save();
+            }
+        }
+        Set<String> owned = owned(context);
+        JSONArray kept = new JSONArray();
+        JSONArray items = mix.optJSONArray("items");
+        for (int i = 0; items != null && i < items.length(); i++) {
+            JSONObject s = items.getJSONObject(i);
+            if (!owned.contains(trackKey(s.optString("artist"), s.optString("title")))) kept.put(s);
+        }
+        return new JSONObject().put("week", mix.optString("week")).put("items", kept);
+    }
+
     /** "Suggestions pour toi" : un peu de chaque artiste du moment. */
     static JSONArray forHome(Context context, JSONArray seeds, int page) {
         List<JSONArray> lists = new ArrayList<>();

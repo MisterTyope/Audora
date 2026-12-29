@@ -659,6 +659,21 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             }).start();
         }
 
+        /** "Ta decouverte de la semaine" ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void suggestWeekly(String requestId, String seedsJson) {
+            new Thread(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    response.put("data", Suggestions.weekly(MainActivity.this, new JSONArray(seedsJson))).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            }).start();
+        }
+
         /** "Pas interesse" : ce titre ne sera plus propose. */
         @JavascriptInterface
         public void suggestDismiss(String artist, String title) {

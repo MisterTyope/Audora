@@ -293,7 +293,7 @@ VIEWS.home = () => {
   const recent = all.slice(0, 12);
   const rk = register("recent", recent);
   const ar = artists().sort((a, b) => b.tracks.length - a.tracks.length).slice(0, 10);
-  let html = pageHead("Audora", `${plural(all.length, "titre")} sur ce téléphone`) + bannersHTML() + statsEntryHTML() + `
+  let html = pageHead("Audora", `${plural(all.length, "titre")} sur ce téléphone`) + bannersHTML() + statsEntryHTML() + weeklyTileHTML() + `
     <div class="resume">${coverHTML(hero)}
       <div style="min-width:0"><div class="resume-label">${played.length ? "Reprendre l'écoute" : "Dernier ajout"}</div>
         <div class="resume-title">${esc(hero.title)}</div><div class="muted">${esc(hero.artist)}</div>
@@ -308,7 +308,6 @@ VIEWS.home = () => {
         <div class="card-title">${esc(p.name)}</div><div class="card-sub">${plural(p.track_ids.length, "titre")}</div></button>`).join("")}</div>`;
   }
   if (ar.length) {
-    html += `<h2 class="section">Suggestions pour toi</h2><div class="suggest-box" data-home="1"></div>`;
     html += `<h2 class="section">Artistes</h2><div class="shelf">${ar.map((a) => `
       <button class="card round" data-action="open" data-view="artist" data-param="${esc(a.name)}">${coverHTML(a.cover, "round")}
         <div class="card-title">${esc(a.name)}</div><div class="card-sub">${plural(a.tracks.length, "titre")}</div></button>`).join("")}</div>`;
@@ -372,7 +371,7 @@ VIEWS.artist = (name) => {
     <div class="actions"><button class="btn primary" data-action="play-all" data-list="${key}">${icon("play")}Lecture</button>
       <button class="btn" data-action="shuffle-all" data-list="${key}">${icon("shuffle")}Aléatoire</button></div></div>
     ${tracks.map((t, i) => rowHTML(t, key, i)).join("")}
-    ${name !== "Artiste inconnu" ? `<h2 class="section">Si tu aimes ${esc(name)}</h2><div class="suggest-box" data-seed-artist="${esc(name)}" data-seed-title="${esc(tracks[0].title)}"></div>` : ""}`;
+    ${name !== "Artiste inconnu" ? discoverEntryHTML(name, tracks[0].title, `Découvrir des artistes comme ${name}`) : ""}`;
 };
 
 VIEWS.playlist = (id) => {
@@ -430,8 +429,7 @@ VIEWS.search = () => {
   html += `<form class="search-form" id="search-form"><input class="filter" id="search-input" type="search" enterkeyhint="search"
       placeholder="Artiste, titre…" value="${esc(S.search.query)}"><button class="btn primary" type="submit" aria-label="Rechercher">${icon("search")}</button></form>
     <div id="yt-results"></div>
-    ${SUG.lastDownload ? `<h2 class="section">Tu aimeras peut-être</h2><p class="hint">Parce que tu as téléchargé « ${esc(SUG.lastDownload.title)} » de ${esc(SUG.lastDownload.artist)}</p>
-      <div class="suggest-box" data-seed-artist="${esc(SUG.lastDownload.artist)}" data-seed-title="${esc(SUG.lastDownload.title)}"></div>` : ""}`;
+    ${SUG.lastDownload ? discoverEntryHTML(SUG.lastDownload.artist, SUG.lastDownload.title, `Découvrir des titres comme « ${SUG.lastDownload.title} »`) : ""}`;
   return html;
 };
 
@@ -1438,139 +1436,196 @@ const statsActions = {
   },
 };
 
-// ---------- Suggestions "Tu aimeras peut-être" (artistes similaires, via Deezer : Suggestions.java) ----------
-// Dans une vue : <div class="suggest-box" data-seed-artist="..." data-seed-title="..."></div> (ou data-home="1").
+// ---------- Découverte : mix de la semaine et cartes à faire glisser (Suggestions.java) ----------
+// Glisser à droite = garder (téléchargé), à gauche = pas intéressé, vers le haut = plus tard.
 
-const SUG = { cache: new Map(), preview: null, lastDownload: null };
-const sugKey = (box) => (box.dataset.home ? "home" : `${box.dataset.seedArtist}|${box.dataset.seedTitle || ""}`);
+const SUG = { weekly: null, deck: null, queue: [], busy: false, lastDownload: null };
 const native = (method, ...args) => new Promise((resolve, reject) => {
   const id = String(++requestSeq);
   pending.set(id, { resolve, reject });
   A[method](id, ...args);
 });
-
-function homeSeeds() {
-  const tracks = S.lib.tracks.filter((t) => t.artist && t.artist !== "Artiste inconnu");
-  const recent = [...tracks].sort((a, b) => (b.added_at || 0) - (a.added_at || 0));
-  const played = [...tracks].sort((a, b) => (b.last_played || 0) - (a.last_played || 0));
-  const seeds = [];
-  for (let i = 0; i < 6 && seeds.length < 3; i++) {
-    for (const t of [recent[i], played[i]]) if (t && !seeds.includes(t.artist) && seeds.length < 3) seeds.push(t.artist);
-  }
-  return seeds;
-}
-
-async function fillSuggest(box, page = 0) {
-  if (!A.suggest) { box.innerHTML = ""; return; }
-  const key = sugKey(box);
-  box.dataset.filled = "1";
-  let entry = SUG.cache.get(key);
-  if (!entry || entry.page !== page) {
-    box.innerHTML = `<p class="hint">Recherche d'artistes similaires…</p>`;
-    try {
-      const items = box.dataset.home ? await native("suggestHome", JSON.stringify(homeSeeds()), page)
-        : await native("suggest", box.dataset.seedArtist, box.dataset.seedTitle || "", page);
-      entry = { items: items || [], page };
-      SUG.cache.set(key, entry);
-    } catch (e) {
-      box.innerHTML = `<p class="hint">${esc(e.message || "Suggestions indisponibles : pas de connexion ?")}</p>`;
-      return;
-    }
-  }
-  drawSuggest(box, entry);
-}
-
-function drawSuggest(box, entry) {
-  const items = entry.items.filter((s) => !s.gone);
-  box._items = items;
-  if (!items.length) { box.innerHTML = `<p class="hint">Pas de nouvelle suggestion pour le moment.</p>`; return; }
-  box.innerHTML = items.map((s, i) => {
-    const playing = SUG.preview && SUG.preview === s.preview;
-    const job = SUG.jobs?.[`${s.artist}|${s.title}`];
-    return `<div class="sug-row">
-      <button class="sug-cover" data-action="sug-preview" data-i="${i}"${s.preview ? "" : " disabled"}>
-        ${s.cover ? `<img src="${esc(s.cover)}" alt="" loading="lazy">` : coverHTML({ title: s.title, artist: s.artist })}
-        ${s.preview ? `<span class="badge">${icon(playing ? "pause" : "play")}</span>` : ""}</button>
-      <div style="min-width:0"><div class="row-title">${esc(s.title)}</div><div class="row-sub">${esc(s.artist)}${s.year ? ` · ${s.year}` : ""}</div></div>
-      ${s.queued ? `<span class="tag">${icon(job === "error" ? "close" : "check")}</span>`
-        : `<button class="icon-btn accent" data-action="sug-download" data-i="${i}" aria-label="Télécharger">${icon("download")}</button>`}
-      <button class="icon-btn" data-action="sug-dismiss" data-i="${i}" aria-label="Pas intéressé">${icon("close")}</button></div>`;
-  }).join("") + `<div class="soc-actions"><button class="btn small" data-action="sug-more">Autres suggestions</button>
-    ${items.some((s) => !s.queued) ? `<button class="btn small" data-action="sug-all">Tout télécharger</button>` : ""}</div>
-    <p class="hint">Suggestions Deezer · rien n'est téléchargé sans ton accord</p>`;
-}
-
-function fillSuggestBoxes() {
-  for (const box of $$(".suggest-box:not([data-filled])")) {
-    const entry = SUG.cache.get(sugKey(box));
-    if (entry) { box.dataset.filled = "1"; drawSuggest(box, entry); } else fillSuggest(box);
-  }
-}
-new MutationObserver(fillSuggestBoxes).observe($("#view"), { childList: true, subtree: true });
-
-function stopSugPreview() {
-  if (!SUG.preview) return;
-  previewAudio.pause();
-  previewAudio.removeAttribute("src");
-  SUG.preview = null;
-}
-
-/** Une suggestion : on cherche le titre sur YouTube (une seule recherche) puis on le télécharge sur le téléphone. */
-async function downloadSuggestion(s) {
-  const data = await yt("ytSearch", `${s.artist} ${s.title}`);
-  const results = (data.results || []).map(cleanResult);
-  if (!results.length) throw new Error("introuvable sur YouTube");
-  const want = Suggestions_key(s.artist);
-  const best = results.find((r) => Suggestions_key(r.artist).includes(want) || Suggestions_key(r.raw_title).includes(want)) || results[0];
-  S.jobs[best.id] = { status: "downloading", progress: 0 };
-  A.ytDownload(best.id, s.title, s.artist, best.raw_title || `${s.artist} - ${s.title}`, best.thumb || "");
-}
 const Suggestions_key = (t) => norm(t).replace(/[^a-z0-9]+/g, "");
 
-const suggestActions = {
-  "sug-preview": (el) => {
-    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
-    if (!s?.preview) return;
-    if (SUG.preview === s.preview) { stopSugPreview(); drawSuggest(box, SUG.cache.get(sugKey(box))); return; }
-    stopPreview();
-    stopSugPreview();
-    A.command("pause", 0);
-    SUG.preview = s.preview;
-    previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
-    previewAudio.play().catch(() => { toast("Extrait indisponible", "error"); stopSugPreview(); });
-    previewAudio.onended = () => { stopSugPreview(); drawSuggest(box, SUG.cache.get(sugKey(box))); };
-    drawSuggest(box, SUG.cache.get(sugKey(box)));
-  },
-  "sug-download": async (el) => {
-    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
-    if (!s) return;
-    s.queued = true;
-    drawSuggest(box, SUG.cache.get(sugKey(box)));
-    try { await downloadSuggestion(s); toast(`« ${s.title} » : téléchargement…`); }
-    catch (e) { s.queued = false; toast(e.message || "Téléchargement impossible", "error"); drawSuggest(box, SUG.cache.get(sugKey(box))); }
-  },
-  "sug-all": async (el) => {
-    const box = el.closest(".suggest-box");
-    const todo = (box?._items || []).filter((s) => !s.queued);
-    todo.forEach((s) => { s.queued = true; });
-    drawSuggest(box, SUG.cache.get(sugKey(box)));
-    toast(`${plural(todo.length, "suggestion")} : téléchargement une par une`);
-    for (const [i, s] of todo.entries()) {
-      if (i) await new Promise((r) => setTimeout(r, 4000));  // YouTube : pas de rafale de recherches
-      try { await downloadSuggestion(s); } catch (e) { toast(`« ${s.title} » : ${e.message}`, "error"); }
-    }
-  },
-  "sug-dismiss": (el) => {
-    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
-    if (!s) return;
-    s.gone = true;
+/** Graines du mix : les artistes les plus écoutés ces 30 jours, sinon les plus joués / récents. */
+function weeklySeeds() {
+  const since = Date.now() / 1000 - 30 * 86400;
+  const listened = new Map();
+  for (const l of statsListens()) if (l.t >= since && l.ar && l.ar !== "Artiste inconnu") listened.set(l.ar, (listened.get(l.ar) || 0) + l.s);
+  const seeds = [...listened.entries()].sort((a, b) => b[1] - a[1]).map(([a]) => a);
+  const tracks = S.lib.tracks.filter((t) => t.artist && t.artist !== "Artiste inconnu")
+    .sort((a, b) => (b.play_count || 0) - (a.play_count || 0) || (b.added_at || 0) - (a.added_at || 0));
+  for (const t of tracks) { if (seeds.length >= 4) break; if (!seeds.includes(t.artist)) seeds.push(t.artist); }
+  return seeds.slice(0, 4);
+}
+
+function weeklyTileHTML() {
+  if (!A.suggestWeekly) return "";
+  const w = SUG.weekly;
+  if (!w) {
+    native("suggestWeekly", JSON.stringify(weeklySeeds())).then((data) => {
+      SUG.weekly = data;
+      const box = $("#weekly-tile");
+      if (box) box.outerHTML = weeklyTileHTML();
+    }).catch(() => {});
+    return `<div id="weekly-tile"></div>`;
+  }
+  if (!w.items?.length) return `<div id="weekly-tile"></div>`;
+  const covers = w.items.filter((s) => s.cover).slice(0, 4);
+  const names = [...new Set(w.items.map((s) => s.artist))].slice(0, 3).join(", ");
+  return `<button class="weekly" id="weekly-tile" data-action="deck-weekly">
+    <div class="weekly-collage">${covers.map((s) => `<img src="${esc(s.cover)}" alt="">`).join("")}</div>
+    <div style="min-width:0"><div class="weekly-kicker">✨ Nouveau chaque lundi</div><div class="weekly-title">Ta découverte de la semaine</div>
+      <div class="hint">${plural(w.items.length, "titre")} · ${esc(names)}…</div></div></button>`;
+}
+
+const discoverEntryHTML = (artist, title, label) => `<button class="stats-entry" data-action="deck-seed" data-artist="${esc(artist)}" data-title="${esc(title || "")}">
+  ${icon("sparkle")}<span><b>${esc(label)}</b><small>Écoute un extrait, garde ce qui te plaît</small></span></button>`;
+
+async function openDeck({ title, items = null, seed = null }) {
+  stopPreview();
+  A.command("pause", 0);
+  SUG.deck = { title, items: items || [], index: 0, kept: 0, seed, page: 0, loading: !items };
+  let root = $("#deck");
+  if (!root) { root = document.createElement("div"); root.id = "deck"; root.className = "deck"; document.body.appendChild(root); }
+  root.hidden = false;
+  if (!items) await moreCards();
+  drawDeck();
+}
+
+async function moreCards() {
+  const d = SUG.deck;
+  d.loading = true;
+  drawDeck();
+  try {
+    const more = d.seed ? await native("suggest", d.seed.artist, d.seed.title || "", d.page)
+      : await native("suggestHome", JSON.stringify(weeklySeeds()), d.page + 2);
+    d.page += 1;
+    const known = new Set(d.items.map((s) => `${s.artist}|${s.title}`));
+    d.items.push(...(more || []).filter((s) => !known.has(`${s.artist}|${s.title}`)));
+  } catch (e) { toast(e.message || "Suggestions indisponibles", "error"); }
+  d.loading = false;
+}
+
+function closeDeck() {
+  previewAudio.pause();
+  previewAudio.removeAttribute("src");
+  const root = $("#deck");
+  if (root) root.hidden = true;
+  SUG.deck = null;
+  if (S.view.name === "home") refresh();
+}
+
+function drawDeck() {
+  const d = SUG.deck, root = $("#deck");
+  if (!d || !root) return;
+  const s = d.items[d.index];
+  let body;
+  if (d.loading && !s) body = `<div class="deck-empty"><span class="spinner"></span><p>Recherche de titres pour toi…</p></div>`;
+  else if (!s) {
+    body = `<div class="deck-empty"><div style="font-size:40px">✨</div><h2>C'est tout pour le moment !</h2>
+      <p>${d.kept ? `${plural(d.kept, "titre")} gardé${d.kept > 1 ? "s" : ""} : téléchargement en cours.` : "Rien ne t'a plu cette fois ?"}</p>
+      <div class="soc-actions" style="justify-content:center"><button class="btn primary" data-action="deck-more">Encore des titres</button>
+      <button class="btn" data-action="deck-close">Fermer</button></div></div>`;
+  } else {
+    body = `<div class="deck-card" id="deck-card"><div class="deck-cover">${s.cover ? `<img src="${esc(s.cover)}" alt="" draggable="false">` : coverHTML({ title: s.title, artist: s.artist })}
+        <span class="deck-stamp keep">GARDER</span><span class="deck-stamp skip">NON</span></div>
+      <div class="deck-info"><div class="deck-title">${esc(s.title)}</div><div class="deck-artist">${esc(s.artist)}${s.year ? ` · ${s.year}` : ""}</div>
+        <div class="deck-progress"><span id="deck-progress"></span></div></div></div>
+      <div class="deck-actions"><button class="deck-btn no" data-action="deck-no" aria-label="Pas intéressé">${icon("close")}</button>
+        <button class="deck-btn later" data-action="deck-later" aria-label="Plus tard">${icon("next")}</button>
+        <button class="deck-btn yes" data-action="deck-yes" aria-label="Garder">${icon("heart")}</button></div>
+      <p class="deck-hint">Glisse la carte : à droite pour garder, à gauche pour passer</p>`;
+  }
+  root.innerHTML = `<div class="deck-head"><div><b>${esc(d.title)}</b><div class="hint">${s ? `${d.index + 1} / ${d.items.length}` : ""}</div></div>
+    <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div>${body}`;
+  if (s) { swipe($("#deck-card")); playCard(s); } else { previewAudio.pause(); }
+}
+
+function playCard(s) {
+  previewAudio.pause();
+  if (!s.preview) return;
+  previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
+  previewAudio.ontimeupdate = () => {
+    const bar = $("#deck-progress");
+    if (bar && previewAudio.duration) bar.style.width = `${(previewAudio.currentTime / previewAudio.duration) * 100}%`;
+  };
+  previewAudio.play().catch(() => {});
+}
+
+function swipe(card) {
+  if (!card) return;
+  let start = null;
+  card.addEventListener("pointerdown", (e) => { start = { x: e.clientX, y: e.clientY }; try { card.setPointerCapture(e.pointerId); } catch { /* contact deja termine */ } card.classList.add("dragging"); });
+  card.addEventListener("pointermove", (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = Math.min(0, e.clientY - start.y);
+    card.style.transform = `translate(${dx}px, ${dy}px) rotate(${dx / 18}deg)`;
+    card.classList.toggle("to-keep", dx > 50);
+    card.classList.toggle("to-skip", dx < -50);
+  });
+  const end = (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    card.classList.remove("dragging");
+    if (dx > 90) decideCard("yes");
+    else if (dx < -90) decideCard("no");
+    else if (dy < -90) decideCard("later");
+    else { card.style.transform = ""; card.classList.remove("to-keep", "to-skip"); }
+  };
+  card.addEventListener("pointerup", end);
+  card.addEventListener("pointercancel", end);
+}
+
+function decideCard(choice) {
+  const d = SUG.deck, s = d?.items[d.index];
+  if (!s) return;
+  $("#deck-card")?.classList.add(`out-${choice}`);
+  if (choice === "yes") { d.kept++; keepSuggestion(s); }
+  else if (choice === "no") {
     A.suggestDismiss(s.artist, s.title);
-    drawSuggest(box, SUG.cache.get(sugKey(box)));
-  },
-  "sug-more": (el) => {
-    const box = el.closest(".suggest-box");
-    if (box) fillSuggest(box, (SUG.cache.get(sugKey(box))?.page || 0) + 1);
-  },
+    if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== s);
+  }
+  setTimeout(() => {
+    d.index++;
+    drawDeck();
+    if (d.index >= d.items.length - 1 && !d.loading && d.seed) moreCards().then(drawDeck);
+  }, 240);
+}
+
+/** "Garder" : une recherche YouTube à la fois, espacées, puis téléchargement sur le téléphone. */
+function keepSuggestion(s) {
+  SUG.queue.push(s);
+  if (SUG.busy) return;
+  SUG.busy = true;
+  (async () => {
+    while (SUG.queue.length) {
+      const item = SUG.queue.shift();
+      try {
+        const data = await yt("ytSearch", `${item.artist} ${item.title}`);
+        const results = (data.results || []).map(cleanResult);
+        if (!results.length) throw new Error("introuvable sur YouTube");
+        const want = Suggestions_key(item.artist);
+        const best = results.find((r) => Suggestions_key(r.artist).includes(want) || Suggestions_key(r.raw_title).includes(want)) || results[0];
+        S.jobs[best.id] = { status: "downloading", progress: 0 };
+        A.ytDownload(best.id, item.title, item.artist, best.raw_title || `${item.artist} - ${item.title}`, best.thumb || "");
+        if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== item);
+      } catch (e) { toast(`« ${item.title} » : ${e.message}`, "error"); }
+      if (SUG.queue.length) await new Promise((r) => setTimeout(r, 4000));  // YouTube : pas de rafale
+    }
+    SUG.busy = false;
+  })();
+}
+
+const suggestActions = {
+  "deck-weekly": () => { if (SUG.weekly?.items?.length) openDeck({ title: "Ta découverte de la semaine", items: SUG.weekly.items.slice() }); },
+  "deck-seed": (el) => openDeck({ title: `Comme ${el.dataset.artist}`, seed: { artist: el.dataset.artist, title: el.dataset.title || "" } }),
+  "deck-yes": () => decideCard("yes"),
+  "deck-no": () => decideCard("no"),
+  "deck-later": () => decideCard("later"),
+  "deck-close": () => closeDeck(),
+  "deck-more": async () => { if (SUG.deck) { await moreCards(); drawDeck(); } },
 };
 
 const ACTIONS = {

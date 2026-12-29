@@ -352,10 +352,42 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 .story-nav.prev { left: 0; }
 .story-nav.next { right: 0; width: 65%; }
 
-/* ---------- Suggestions ---------- */
-.suggest-box { margin-bottom: 8px; }
-.sug-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 6px 0; }
-.sug-cover { position: relative; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; padding: 0; }
-.sug-cover img, .sug-cover .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
-.sug-cover .badge { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .35); color: #fff; }
-.sug-cover .badge svg.ico { width: 20px; height: 20px; }
+/* ---------- Decouverte : mix de la semaine et cartes ---------- */
+.weekly { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 14px; align-items: center; width: 100%; padding: 12px; margin: 4px 0 16px;
+  border-radius: 16px; text-align: left; color: var(--text); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: linear-gradient(120deg, color-mix(in srgb, var(--accent) 28%, var(--raise)), var(--raise) 70%); }
+.weekly-collage { display: grid; grid-template-columns: 1fr 1fr; width: 96px; aspect-ratio: 1; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.weekly-collage img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.weekly-kicker { font-size: 11px; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; }
+.weekly-title { font-size: 18px; font-weight: 800; line-height: 1.15; margin: 3px 0; }
+.deck { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; gap: 14px; padding: calc(14px + env(safe-area-inset-top)) 16px 20px;
+  background: color-mix(in srgb, var(--bg) 92%, #000); }
+.deck[hidden] { display: none; }
+.deck-head { display: flex; justify-content: space-between; align-items: center; }
+.deck-card { position: relative; border-radius: 22px; overflow: hidden; background: var(--raise); box-shadow: 0 20px 50px rgb(0 0 0 / .45);
+  touch-action: none; user-select: none; transition: transform .25s ease, opacity .25s ease; }
+.deck-card.dragging { transition: none; }
+.deck-card.out-yes { transform: translateX(140%) rotate(18deg) !important; opacity: 0; }
+.deck-card.out-no { transform: translateX(-140%) rotate(-18deg) !important; opacity: 0; }
+.deck-card.out-later { transform: translateY(-130%) !important; opacity: 0; }
+.deck-cover { position: relative; aspect-ratio: 1; }
+.deck-cover img, .deck-cover .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.deck-stamp { position: absolute; top: 18px; padding: 4px 12px; border: 3px solid; border-radius: 10px; font-size: 20px; font-weight: 800; opacity: 0; transition: opacity .15s; }
+.deck-stamp.keep { left: 16px; color: #4ade80; transform: rotate(-12deg); }
+.deck-stamp.skip { right: 16px; color: #f87171; transform: rotate(12deg); }
+.deck-card.to-keep .deck-stamp.keep, .deck-card.to-skip .deck-stamp.skip { opacity: 1; }
+.deck-info { padding: 14px 16px 16px; }
+.deck-title { font-size: 20px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-artist { color: var(--text-2); margin-top: 2px; }
+.deck-progress { height: 3px; border-radius: 2px; background: var(--bg); margin-top: 12px; overflow: hidden; }
+.deck-progress span { display: block; height: 100%; width: 0; background: var(--accent); }
+.deck-actions { display: flex; justify-content: center; align-items: center; gap: 22px; }
+.deck-btn { width: 62px; height: 62px; border-radius: 50%; display: grid; place-items: center; background: var(--raise); box-shadow: 0 8px 20px rgb(0 0 0 / .35); }
+.deck-btn svg.ico { width: 28px; height: 28px; }
+.deck-btn.no { color: #f87171; }
+.deck-btn.yes { color: #4ade80; width: 70px; height: 70px; }
+.deck-btn.later { width: 50px; height: 50px; color: var(--text-2); }
+.deck-hint { text-align: center; font-size: 12px; color: var(--text-3); margin: 0; }
+.deck-empty { background: var(--raise); border-radius: 22px; padding: 36px 22px; text-align: center; }
+.deck-empty h2 { font-size: 22px; margin: 10px 0 6px; }
+.deck-empty p { color: var(--text-2); }
