@@ -26,6 +26,7 @@ import urllib.request
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from . import config
+from .fileutil import replace_patiently
 
 log = logging.getLogger("audora")
 
@@ -146,14 +147,7 @@ class Social:
             tmp = self._path + ".tmp"
             with open(tmp, "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False, indent=1)
-            for attempt in range(5):  # fichier tenu un instant par Windows (antivirus, indexation) : on reessaie
-                try:
-                    os.replace(tmp, self._path)
-                    return
-                except PermissionError:
-                    if attempt == 4:
-                        raise
-                    time.sleep(0.05 * (attempt + 1))
+            replace_patiently(tmp, self._path)  # fichier tenu un instant par Windows : on reessaie
 
     def _friend(self, fid):
         return next((f for f in self.data["friends"] if f["id"] == fid), None)

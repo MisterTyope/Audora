@@ -19,6 +19,7 @@ import unicodedata
 import urllib.parse
 
 from . import config
+from .fileutil import replace_patiently
 from .genres import _PAUSE, _get, _key, _simple_title
 
 log = logging.getLogger("audora")
@@ -79,7 +80,7 @@ class Suggestions:
             os.makedirs(os.path.dirname(self._path), exist_ok=True)
             with open(self._path + ".tmp", "w", encoding="utf-8") as f:
                 json.dump(self.data, f, ensure_ascii=False)
-            os.replace(self._path + ".tmp", self._path)
+            replace_patiently(self._path + ".tmp", self._path)
         except OSError:
             pass
 

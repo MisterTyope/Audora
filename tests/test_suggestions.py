@@ -45,7 +45,7 @@ def test_artistes_similaires_sans_ce_qu_on_a_deja(monkeypatch, tmp_path):
     s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
     page1 = s.for_artist("Céline Dion")
     assert len(page1) == 5
-    assert page1[0] == {"title": "Garou classique", "artist": "Garou", "album": "Ancien", "duration": 210,
+    assert page1[0] == {"id": None, "title": "Garou classique", "artist": "Garou", "album": "Ancien", "duration": 210,
                         "cover": "", "preview": "p", "year": None}  # "Sous le vent" : deja dans la bibliotheque
     page2 = s.for_artist("Céline Dion", page=1)
     assert {x["artist"] for x in page1}.isdisjoint({x["artist"] for x in page2})  # jamais deux fois le meme

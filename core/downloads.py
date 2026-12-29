@@ -20,6 +20,7 @@ from . import config
 from .config import YTDLP_BASE_OPTS
 from . import trim
 from .covers import make_cover
+from .fileutil import replace_patiently
 from .library import INCOMING_DIR_NAME, VIDEOS_FOLDER_NAME
 from .tags import embed_cover, write_tags
 from .titles import clean_title, primary_artist_and_title, safe_filename, split_artist_title
@@ -234,23 +235,18 @@ class DownloadManager:
     def _save(self):
         if not self._state_path:
             return
-        with self._lock:
-            jobs = [{k: self._jobs[i].get(k) for k in _SAVED_FIELDS} for i in self._order
-                    if self._jobs[i]["status"] not in ("done", "cancelled")]
-        data = {"blocked_until": self._blocked_until, "block_count": self._block_count, "jobs": jobs}
+        # Photo de la file et ecriture d'un seul tenant : deux enregistrements simultanes ne peuvent
+        # plus ecrire dans le desordre (une photo d'avant la pause YouTube ecrasait celle d'apres).
         with self._save_lock:
+            with self._lock:
+                jobs = [{k: self._jobs[i].get(k) for k in _SAVED_FIELDS} for i in self._order
+                        if self._jobs[i]["status"] not in ("done", "cancelled")]
+            data = {"blocked_until": self._blocked_until, "block_count": self._block_count, "jobs": jobs}
             try:
                 tmp = self._state_path + ".tmp"
                 with open(tmp, "w", encoding="utf-8") as f:
                     json.dump(data, f, ensure_ascii=False)
-                for attempt in range(5):  # fichier tenu un instant par Windows (antivirus, lecture) : on reessaie
-                    try:
-                        os.replace(tmp, self._state_path)
-                        break
-                    except PermissionError:
-                        if attempt == 4:
-                            raise
-                        time.sleep(0.05 * (attempt + 1))
+                replace_patiently(tmp, self._state_path)  # fichier tenu un instant par Windows : on reessaie
             except OSError:
                 pass
 
