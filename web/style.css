@@ -790,3 +790,17 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .story-nav.prev { left: 0; }
 .story-nav.next { right: 0; width: 65%; }
 @media (prefers-reduced-motion: reduce) { .story-slide { animation: none; } }
+
+/* ---------- Suggestions "Tu aimeras peut-etre" ---------- */
+.suggest-why { font: 500 13px var(--font-body); }
+.suggest-loading { display: flex; align-items: center; gap: 10px; }
+.suggest-list { display: flex; flex-direction: column; gap: 6px; }
+.suggest-row { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 6px 10px 6px 6px; border-radius: var(--radius-s, 10px); }
+.suggest-row:hover { background: var(--panel); }
+.suggest-row .actions { display: flex; align-items: center; gap: 6px; }
+.suggest-cover { position: relative; width: 52px; height: 52px; border-radius: 8px; overflow: hidden; padding: 0; }
+.suggest-cover img, .suggest-cover .cover { width: 100%; height: 100%; object-fit: cover; display: block; }
+.suggest-cover .preview-badge { position: absolute; inset: 0; display: grid; place-items: center; background: rgb(0 0 0 / .35); opacity: 0; transition: opacity .15s; color: #fff; }
+.suggest-cover:hover .preview-badge, .suggest-cover:focus-visible .preview-badge { opacity: 1; }
+.suggest-foot { display: flex; align-items: center; gap: 10px; margin-top: 12px; flex-wrap: wrap; }
+.suggest-foot .muted { font-size: 12px; margin-left: auto; }

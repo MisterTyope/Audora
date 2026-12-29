@@ -89,6 +89,8 @@ VIEWS.home = () => {
       <div class="tracklist">${top.map((t, i) => rowHTML(t, key, i)).join("")}</div></section>`;
   }
   if (artists.length) {
+    html += `<section class="section"><h2 class="section-title">Suggestions pour toi
+      <span class="muted suggest-why">d'après tes derniers artistes</span></h2><div class="suggest-box" data-home="1"></div></section>`;
     html += `<section class="section"><h2 class="section-title">Tes artistes
       <button class="more" data-action="nav" data-view="artists">Tout afficher</button></h2>
       <div class="shelf">${artists.map(artistCardHTML).join("")}</div></section>`;
@@ -182,6 +184,10 @@ VIEWS.artist = (name) => {
     const vkey = registerList("artist-videos", videos);
     html += `<section class="section"><h2 class="section-title">Vidéos</h2>
       <div class="grid wide">${videos.map((t, i) => cardHTML(t, vkey, i, { video: true })).join("")}</div></section>`;
+  }
+  if (tracks.length && name !== "Artiste inconnu") {
+    html += `<section class="section"><h2 class="section-title">Si tu aimes ${esc(name)}</h2>
+      <div class="suggest-box" data-seed-artist="${esc(name)}" data-seed-title="${esc(tracks[0].title)}"></div></section>`;
   }
   return html;
 };
@@ -546,6 +552,7 @@ VIEWS.downloads = () => `
     <button type="submit" class="btn primary">Analyser le lien</button>
   </form>
   <div id="dl-link" style="margin-top:18px"></div>
+  <div id="dl-suggest"></div>
   <section class="section">
     <h2 class="section-title">File de téléchargement <span id="dl-clear"></span></h2>
     <div id="dl-list"></div>
@@ -553,6 +560,7 @@ VIEWS.downloads = () => `
   ${S.bridge ? "" : `<p class="hint">Le bouton de l'extension navigateur est désactivé : une autre application utilise déjà le port 47935 (sans doute l'ancienne version, ferme-la puis relance l'appli).</p>`}`;
 
 MOUNTS.downloads = (el) => {
+  renderDownloadSuggestions();
   $("#dl-form", el).addEventListener("submit", (e) => {
     e.preventDefault();
     const url = $("#dl-url").value.trim();

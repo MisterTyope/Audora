@@ -629,6 +629,42 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             }
         }
 
+        /** Suggestions d'artistes similaires (Deezer) ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void suggest(String requestId, String artist, String title, int page) {
+            new Thread(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    Integer year = title == null || title.isEmpty() ? null : Suggestions.seedYear(artist, title);
+                    response.put("data", Suggestions.forArtist(MainActivity.this, artist, year, page)).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            }).start();
+        }
+
+        @JavascriptInterface
+        public void suggestHome(String requestId, String seedsJson, int page) {
+            new Thread(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    response.put("id", requestId);
+                    response.put("data", Suggestions.forHome(MainActivity.this, new JSONArray(seedsJson), page)).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            }).start();
+        }
+
+        /** "Pas interesse" : ce titre ne sera plus propose. */
+        @JavascriptInterface
+        public void suggestDismiss(String artist, String title) {
+            Suggestions.dismiss(MainActivity.this, artist, title);
+        }
+
         /** Journal des ecoutes (PC et telephone), pour les statistiques. */
         @JavascriptInterface
         public String listens() {

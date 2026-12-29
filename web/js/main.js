@@ -12,7 +12,7 @@ window.onBackendEvent = (name, payload) => {
       updateBadge();
       if (S.view.name === "downloads") renderDlList();
       break;
-    case "library_changed": reloadLibrary(); break;
+    case "library_changed": reloadLibrary().then(() => { if (S.view.name === "downloads") renderDownloadSuggestions(); }); break;
     case "trim": onTrimEvent(payload); break;
     case "engine": onEngineEvent(payload); break;
     case "app_update": onAppUpdate(payload); break;

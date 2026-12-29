@@ -308,6 +308,7 @@ VIEWS.home = () => {
         <div class="card-title">${esc(p.name)}</div><div class="card-sub">${plural(p.track_ids.length, "titre")}</div></button>`).join("")}</div>`;
   }
   if (ar.length) {
+    html += `<h2 class="section">Suggestions pour toi</h2><div class="suggest-box" data-home="1"></div>`;
     html += `<h2 class="section">Artistes</h2><div class="shelf">${ar.map((a) => `
       <button class="card round" data-action="open" data-view="artist" data-param="${esc(a.name)}">${coverHTML(a.cover, "round")}
         <div class="card-title">${esc(a.name)}</div><div class="card-sub">${plural(a.tracks.length, "titre")}</div></button>`).join("")}</div>`;
@@ -370,7 +371,8 @@ VIEWS.artist = (name) => {
     <h1>${esc(name)}</h1><div class="muted">${plural(tracks.length, "titre")}</div>
     <div class="actions"><button class="btn primary" data-action="play-all" data-list="${key}">${icon("play")}Lecture</button>
       <button class="btn" data-action="shuffle-all" data-list="${key}">${icon("shuffle")}Aléatoire</button></div></div>
-    ${tracks.map((t, i) => rowHTML(t, key, i)).join("")}`;
+    ${tracks.map((t, i) => rowHTML(t, key, i)).join("")}
+    ${name !== "Artiste inconnu" ? `<h2 class="section">Si tu aimes ${esc(name)}</h2><div class="suggest-box" data-seed-artist="${esc(name)}" data-seed-title="${esc(tracks[0].title)}"></div>` : ""}`;
 };
 
 VIEWS.playlist = (id) => {
@@ -427,7 +429,9 @@ VIEWS.search = () => {
   let html = pageHead("Rechercher", "Sur YouTube, directement depuis ton téléphone");
   html += `<form class="search-form" id="search-form"><input class="filter" id="search-input" type="search" enterkeyhint="search"
       placeholder="Artiste, titre…" value="${esc(S.search.query)}"><button class="btn primary" type="submit" aria-label="Rechercher">${icon("search")}</button></form>
-    <div id="yt-results"></div>`;
+    <div id="yt-results"></div>
+    ${SUG.lastDownload ? `<h2 class="section">Tu aimeras peut-être</h2><p class="hint">Parce que tu as téléchargé « ${esc(SUG.lastDownload.title)} » de ${esc(SUG.lastDownload.artist)}</p>
+      <div class="suggest-box" data-seed-artist="${esc(SUG.lastDownload.artist)}" data-seed-title="${esc(SUG.lastDownload.title)}"></div>` : ""}`;
   return html;
 };
 
@@ -514,6 +518,11 @@ function onPhoneDownload(e) {
     loadLibrary();
     const r = (S.search.results || []).find((x) => x.id === e.id);
     toast(`${r ? r.title : "Musique"} : prête à écouter`);
+    const t = S.lib.tracks.find((x) => x.source_id === e.id);
+    if (t && t.artist && t.artist !== "Artiste inconnu" && SUG.lastDownload?.title !== t.title) {
+      SUG.lastDownload = { artist: t.artist, title: t.title };  // suggestions sous la recherche
+      if (S.view.name === "search") refresh();
+    }
     if (S.lib.pc && S.lib.auto_sync !== false) startSync(true);  // a la maison : le PC s'en occupe tout de suite
   } else if (e.status === "error") {
     toast(e.error || "Téléchargement impossible", "error");
@@ -1429,8 +1438,144 @@ const statsActions = {
   },
 };
 
+// ---------- Suggestions "Tu aimeras peut-être" (artistes similaires, via Deezer : Suggestions.java) ----------
+// Dans une vue : <div class="suggest-box" data-seed-artist="..." data-seed-title="..."></div> (ou data-home="1").
+
+const SUG = { cache: new Map(), preview: null, lastDownload: null };
+const sugKey = (box) => (box.dataset.home ? "home" : `${box.dataset.seedArtist}|${box.dataset.seedTitle || ""}`);
+const native = (method, ...args) => new Promise((resolve, reject) => {
+  const id = String(++requestSeq);
+  pending.set(id, { resolve, reject });
+  A[method](id, ...args);
+});
+
+function homeSeeds() {
+  const tracks = S.lib.tracks.filter((t) => t.artist && t.artist !== "Artiste inconnu");
+  const recent = [...tracks].sort((a, b) => (b.added_at || 0) - (a.added_at || 0));
+  const played = [...tracks].sort((a, b) => (b.last_played || 0) - (a.last_played || 0));
+  const seeds = [];
+  for (let i = 0; i < 6 && seeds.length < 3; i++) {
+    for (const t of [recent[i], played[i]]) if (t && !seeds.includes(t.artist) && seeds.length < 3) seeds.push(t.artist);
+  }
+  return seeds;
+}
+
+async function fillSuggest(box, page = 0) {
+  if (!A.suggest) { box.innerHTML = ""; return; }
+  const key = sugKey(box);
+  box.dataset.filled = "1";
+  let entry = SUG.cache.get(key);
+  if (!entry || entry.page !== page) {
+    box.innerHTML = `<p class="hint">Recherche d'artistes similaires…</p>`;
+    try {
+      const items = box.dataset.home ? await native("suggestHome", JSON.stringify(homeSeeds()), page)
+        : await native("suggest", box.dataset.seedArtist, box.dataset.seedTitle || "", page);
+      entry = { items: items || [], page };
+      SUG.cache.set(key, entry);
+    } catch (e) {
+      box.innerHTML = `<p class="hint">${esc(e.message || "Suggestions indisponibles : pas de connexion ?")}</p>`;
+      return;
+    }
+  }
+  drawSuggest(box, entry);
+}
+
+function drawSuggest(box, entry) {
+  const items = entry.items.filter((s) => !s.gone);
+  box._items = items;
+  if (!items.length) { box.innerHTML = `<p class="hint">Pas de nouvelle suggestion pour le moment.</p>`; return; }
+  box.innerHTML = items.map((s, i) => {
+    const playing = SUG.preview && SUG.preview === s.preview;
+    const job = SUG.jobs?.[`${s.artist}|${s.title}`];
+    return `<div class="sug-row">
+      <button class="sug-cover" data-action="sug-preview" data-i="${i}"${s.preview ? "" : " disabled"}>
+        ${s.cover ? `<img src="${esc(s.cover)}" alt="" loading="lazy">` : coverHTML({ title: s.title, artist: s.artist })}
+        ${s.preview ? `<span class="badge">${icon(playing ? "pause" : "play")}</span>` : ""}</button>
+      <div style="min-width:0"><div class="row-title">${esc(s.title)}</div><div class="row-sub">${esc(s.artist)}${s.year ? ` · ${s.year}` : ""}</div></div>
+      ${s.queued ? `<span class="tag">${icon(job === "error" ? "close" : "check")}</span>`
+        : `<button class="icon-btn accent" data-action="sug-download" data-i="${i}" aria-label="Télécharger">${icon("download")}</button>`}
+      <button class="icon-btn" data-action="sug-dismiss" data-i="${i}" aria-label="Pas intéressé">${icon("close")}</button></div>`;
+  }).join("") + `<div class="soc-actions"><button class="btn small" data-action="sug-more">Autres suggestions</button>
+    ${items.some((s) => !s.queued) ? `<button class="btn small" data-action="sug-all">Tout télécharger</button>` : ""}</div>
+    <p class="hint">Suggestions Deezer · rien n'est téléchargé sans ton accord</p>`;
+}
+
+function fillSuggestBoxes() {
+  for (const box of $$(".suggest-box:not([data-filled])")) {
+    const entry = SUG.cache.get(sugKey(box));
+    if (entry) { box.dataset.filled = "1"; drawSuggest(box, entry); } else fillSuggest(box);
+  }
+}
+new MutationObserver(fillSuggestBoxes).observe($("#view"), { childList: true, subtree: true });
+
+function stopSugPreview() {
+  if (!SUG.preview) return;
+  previewAudio.pause();
+  previewAudio.removeAttribute("src");
+  SUG.preview = null;
+}
+
+/** Une suggestion : on cherche le titre sur YouTube (une seule recherche) puis on le télécharge sur le téléphone. */
+async function downloadSuggestion(s) {
+  const data = await yt("ytSearch", `${s.artist} ${s.title}`);
+  const results = (data.results || []).map(cleanResult);
+  if (!results.length) throw new Error("introuvable sur YouTube");
+  const want = Suggestions_key(s.artist);
+  const best = results.find((r) => Suggestions_key(r.artist).includes(want) || Suggestions_key(r.raw_title).includes(want)) || results[0];
+  S.jobs[best.id] = { status: "downloading", progress: 0 };
+  A.ytDownload(best.id, s.title, s.artist, best.raw_title || `${s.artist} - ${s.title}`, best.thumb || "");
+}
+const Suggestions_key = (t) => norm(t).replace(/[^a-z0-9]+/g, "");
+
+const suggestActions = {
+  "sug-preview": (el) => {
+    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
+    if (!s?.preview) return;
+    if (SUG.preview === s.preview) { stopSugPreview(); drawSuggest(box, SUG.cache.get(sugKey(box))); return; }
+    stopPreview();
+    stopSugPreview();
+    A.command("pause", 0);
+    SUG.preview = s.preview;
+    previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
+    previewAudio.play().catch(() => { toast("Extrait indisponible", "error"); stopSugPreview(); });
+    previewAudio.onended = () => { stopSugPreview(); drawSuggest(box, SUG.cache.get(sugKey(box))); };
+    drawSuggest(box, SUG.cache.get(sugKey(box)));
+  },
+  "sug-download": async (el) => {
+    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
+    if (!s) return;
+    s.queued = true;
+    drawSuggest(box, SUG.cache.get(sugKey(box)));
+    try { await downloadSuggestion(s); toast(`« ${s.title} » : téléchargement…`); }
+    catch (e) { s.queued = false; toast(e.message || "Téléchargement impossible", "error"); drawSuggest(box, SUG.cache.get(sugKey(box))); }
+  },
+  "sug-all": async (el) => {
+    const box = el.closest(".suggest-box");
+    const todo = (box?._items || []).filter((s) => !s.queued);
+    todo.forEach((s) => { s.queued = true; });
+    drawSuggest(box, SUG.cache.get(sugKey(box)));
+    toast(`${plural(todo.length, "suggestion")} : téléchargement une par une`);
+    for (const [i, s] of todo.entries()) {
+      if (i) await new Promise((r) => setTimeout(r, 4000));  // YouTube : pas de rafale de recherches
+      try { await downloadSuggestion(s); } catch (e) { toast(`« ${s.title} » : ${e.message}`, "error"); }
+    }
+  },
+  "sug-dismiss": (el) => {
+    const box = el.closest(".suggest-box"), s = box?._items?.[+el.dataset.i];
+    if (!s) return;
+    s.gone = true;
+    A.suggestDismiss(s.artist, s.title);
+    drawSuggest(box, SUG.cache.get(sugKey(box)));
+  },
+  "sug-more": (el) => {
+    const box = el.closest(".suggest-box");
+    if (box) fillSuggest(box, (SUG.cache.get(sugKey(box))?.page || 0) + 1);
+  },
+};
+
 const ACTIONS = {
   ...socialActions,
+  ...suggestActions,
   ...statsActions,
   tab: (el) => go(el.dataset.view),
   open: (el) => go(el.dataset.view, el.dataset.param, true),

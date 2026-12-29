@@ -1,0 +1,240 @@
+package com.audora.player;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * Suggestions "Tu aimeras peut-etre" sur le telephone : meme fonctionnement que
+ * core/suggestions.py sur le PC (artistes proches et leur titre phare, via Deezer ; meme
+ * epoque si possible ; jamais ce qu'on a deja ni ce qu'on a refuse). Rien n'est telecharge
+ * tout seul ; l'extrait de 30 s vient de Deezer.
+ */
+final class Suggestions {
+    private Suggestions() {}
+
+    static final int COUNT = 5;
+    private static final int ERA_YEARS = 6;
+    private static final Map<String, Long> artistIds = new HashMap<>();
+    private static final Map<Long, List<Object[]>> related = new HashMap<>();
+    private static final Map<Long, JSONArray> tops = new HashMap<>();
+    private static final Map<Long, Integer> years = new HashMap<>();
+
+    static String key(String text) {
+        String n = Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < n.length(); ) {
+            int c = n.codePointAt(i);
+            if (Character.isLetterOrDigit(c)) s.appendCodePoint(c);
+            i += Character.charCount(c);
+        }
+        return s.toString();
+    }
+
+    static String simpleTitle(String title) {
+        String t = (title == null ? "" : title).replaceAll("[\\(\\[][^\\)\\]]*[\\)\\]]", " ");
+        t = t.replaceAll("(?i)\\s(?:feat|ft)\\.?\\s.*$", "");
+        return t.replaceAll("\\s{2,}", " ").trim();
+    }
+
+    static String trackKey(String artist, String title) {
+        return key(artist) + "|" + key(simpleTitle(title));
+    }
+
+    private static JSONObject call(String path) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL("https://api.deezer.com/" + path).openConnection();
+        c.setConnectTimeout(10000);
+        c.setReadTimeout(15000);
+        c.setRequestProperty("User-Agent", "Audora");
+        c.setRequestProperty("Accept-Language", "fr");
+        try (InputStream in = c.getInputStream(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buf = new byte[16384];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            Thread.sleep(250);  // Deezer : 50 requetes / 5 s au plus, on reste tres en dessous
+            return new JSONObject(out.toString("UTF-8"));
+        } finally {
+            c.disconnect();
+        }
+    }
+
+    private static String q(String text) throws Exception {
+        return URLEncoder.encode(text, "UTF-8");
+    }
+
+    private static synchronized Long artistId(String name) throws Exception {
+        String k = key(name);
+        if (!artistIds.containsKey(k)) {
+            JSONArray found = call("search/artist?limit=5&q=" + q(name)).optJSONArray("data");
+            Long id = null;
+            for (int i = 0; found != null && i < found.length(); i++) {
+                JSONObject a = found.getJSONObject(i);
+                if (id == null) id = a.optLong("id");
+                if (key(a.optString("name")).equals(k)) { id = a.optLong("id"); break; }
+            }
+            artistIds.put(k, id);
+        }
+        return artistIds.get(k);
+    }
+
+    private static synchronized List<Object[]> relatedOf(long id) throws Exception {
+        if (!related.containsKey(id)) {
+            List<Object[]> list = new ArrayList<>();
+            JSONArray data = call("artist/" + id + "/related?limit=20").optJSONArray("data");
+            for (int i = 0; data != null && i < data.length(); i++) {
+                JSONObject a = data.getJSONObject(i);
+                list.add(new Object[]{a.optLong("id"), a.optString("name")});
+            }
+            related.put(id, list);
+        }
+        return related.get(id);
+    }
+
+    private static synchronized JSONArray topOf(long id) throws Exception {
+        if (!tops.containsKey(id)) {
+            JSONArray data = call("artist/" + id + "/top?limit=5").optJSONArray("data");
+            tops.put(id, data == null ? new JSONArray() : data);
+        }
+        return tops.get(id);
+    }
+
+    private static synchronized Integer yearOf(JSONObject track) throws Exception {
+        JSONObject album = track.optJSONObject("album");
+        if (album == null) return null;
+        long id = album.optLong("id");
+        if (!years.containsKey(id)) {
+            String date = call("album/" + id).optString("release_date", "");
+            years.put(id, date.length() >= 4 && Character.isDigit(date.charAt(0)) ? Integer.valueOf(date.substring(0, 4)) : null);
+        }
+        return years.get(id);
+    }
+
+    /** Annee de sortie d'origine (la plus ancienne des versions : Deezer met souvent une compilation en avant). */
+    static Integer seedYear(String artist, String title) {
+        try {
+            String wa = key(artist), wt = key(simpleTitle(title));
+            if (wa.isEmpty() || wt.isEmpty()) return null;
+            JSONArray found = call("search?limit=10&q=" + q(artist + " " + simpleTitle(title))).optJSONArray("data");
+            Integer best = null;
+            int count = 0;
+            for (int i = 0; found != null && i < found.length() && count < 4; i++) {
+                JSONObject t = found.getJSONObject(i);
+                String name = key(t.optJSONObject("artist") == null ? "" : t.optJSONObject("artist").optString("name"));
+                String got = key(simpleTitle(t.optString("title")));
+                if (!name.isEmpty() && (name.contains(wa) || wa.contains(name)) && !got.isEmpty() && (got.contains(wt) || wt.contains(got))) {
+                    Integer y = yearOf(t);
+                    if (y != null) {
+                        best = best == null ? y : Math.min(best, y);
+                        count++;
+                    }
+                }
+            }
+            return best;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Set<String> owned(Context context) {
+        Set<String> keys = new HashSet<>();
+        JSONArray tracks = Library.get(context).tracks();
+        for (int i = 0; i < tracks.length(); i++) {
+            JSONObject t = tracks.optJSONObject(i);
+            if (t != null) keys.add(trackKey(t.optString("artist"), t.optString("title")));
+        }
+        Object dismissed = Library.get(context).opt("suggest_dismissed");
+        if (dismissed instanceof JSONArray) {
+            JSONArray d = (JSONArray) dismissed;
+            for (int i = 0; i < d.length(); i++) keys.add(d.optString(i));
+        }
+        return keys;
+    }
+
+    static void dismiss(Context context, String artist, String title) {
+        Library lib = Library.get(context);
+        Object current = lib.opt("suggest_dismissed");
+        JSONArray list = current instanceof JSONArray ? (JSONArray) current : new JSONArray();
+        list.put(trackKey(artist, title));
+        while (list.length() > 2000) list.remove(0);
+        lib.put("suggest_dismissed", list);
+        lib.save();
+    }
+
+    /** Jusqu'a COUNT titres d'artistes proches (page suivante : "Autres suggestions"). */
+    static JSONArray forArtist(Context context, String artist, Integer year, int page) throws Exception {
+        Long id = artistId(artist);
+        JSONArray out = new JSONArray();
+        if (id == null) return out;
+        Set<String> owned = owned(context);
+        List<JSONObject> picks = new ArrayList<>();
+        for (Object[] rel : relatedOf(id)) {
+            JSONObject pick = pick((Long) rel[0], (String) rel[1], owned, year);
+            if (pick != null) picks.add(pick);
+            if (picks.size() >= (page + 1) * COUNT) break;
+        }
+        for (int i = page * COUNT; i < Math.min(picks.size(), (page + 1) * COUNT); i++) out.put(picks.get(i));
+        return out;
+    }
+
+    private static JSONObject pick(long artistId, String artistName, Set<String> owned, Integer year) throws Exception {
+        JSONArray top = topOf(artistId);
+        List<JSONObject> candidates = new ArrayList<>();
+        for (int i = 0; i < top.length(); i++) {
+            JSONObject t = top.getJSONObject(i);
+            if (!t.optString("title").isEmpty() && !owned.contains(trackKey(artistName, t.optString("title")))) candidates.add(t);
+        }
+        if (candidates.isEmpty()) return null;
+        JSONObject chosen = candidates.get(0);
+        Integer chosenYear = null;
+        if (year != null) {
+            for (int i = 0; i < Math.min(3, candidates.size()); i++) {
+                Integer y = yearOf(candidates.get(i));
+                if (y != null && Math.abs(y - year) <= ERA_YEARS) {
+                    chosen = candidates.get(i);
+                    chosenYear = y;
+                    break;
+                }
+            }
+        }
+        JSONObject album = chosen.optJSONObject("album");
+        return new JSONObject().put("title", chosen.optString("title")).put("artist", artistName)
+                .put("album", album == null ? "" : album.optString("title")).put("duration", chosen.optInt("duration"))
+                .put("cover", album == null ? "" : album.optString("cover_medium")).put("preview", chosen.optString("preview"))
+                .put("year", chosenYear == null ? JSONObject.NULL : chosenYear);
+    }
+
+    /** "Suggestions pour toi" : un peu de chaque artiste du moment. */
+    static JSONArray forHome(Context context, JSONArray seeds, int page) {
+        List<JSONArray> lists = new ArrayList<>();
+        for (int i = 0; i < Math.min(3, seeds.length()); i++) {
+            try {
+                lists.add(forArtist(context, seeds.optString(i), null, page));
+            } catch (Exception ignored) {
+            }
+        }
+        JSONArray mixed = new JSONArray();
+        Set<String> seen = new HashSet<>();
+        for (int i = 0; i < COUNT && mixed.length() < COUNT; i++) {
+            for (JSONArray items : lists) {
+                JSONObject s = items.optJSONObject(i);
+                if (s != null && seen.add(trackKey(s.optString("artist"), s.optString("title"))) && mixed.length() < COUNT) mixed.put(s);
+            }
+        }
+        return mixed;
+    }
+}

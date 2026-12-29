@@ -21,6 +21,9 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
 - **« Seulement la musique »** : les blancs et les passages parlés des clips sont coupés automatiquement.
 - **Pochette, artiste, genre et année** retrouvés tout seuls ; rangement par artiste.
 - Une extension pour navigateur envoie la vidéo en cours de lecture vers Audora en un clic.
+- **« Tu aimeras peut-être »** : après un téléchargement, 5 titres d'artistes similaires, de la même époque
+  si possible (Céline Dion › Garou, Lara Fabian…). Extrait de 30 s, Télécharger, Pas intéressé ou Tout
+  télécharger : rien ne se télécharge sans ton accord. Aussi sur l'Accueil et sur chaque page d'artiste.
 
 ### Écouter
 - Bibliothèque par **titres, artistes, albums, vidéos** et **playlists** (glisser-déposer pour les ordonner).
@@ -105,7 +108,7 @@ restent sur ton PC (`%LOCALAPPDATA%\Audora`) et sur ton téléphone. Audora ne c
 |---|---|---|
 | YouTube | recherche, aperçus, téléchargements | ce que tu cherches et télécharges |
 | [LRCLIB](https://lrclib.net) | paroles | artiste, titre, durée |
-| Deezer | pochettes, genres, années | artiste, titre |
+| Deezer | pochettes, genres, années, suggestions | artiste, titre |
 | [SponsorBlock](https://sponsor.ajay.app) | passages parlés à couper | identifiant de la vidéo |
 | GitHub | nouvelles versions d'Audora | rien de personnel |
 | [ntfy.sh](https://ntfy.sh) | onglet Amis uniquement | messages **chiffrés** (illisibles pour ntfy.sh) |

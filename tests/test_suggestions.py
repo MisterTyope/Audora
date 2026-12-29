@@ -1,0 +1,79 @@
+"""Suggestions "Tu aimeras peut-etre", avec un faux Deezer (rien ne part sur internet)."""
+
+from core import suggestions
+
+
+def fake_deezer(monkeypatch):
+    monkeypatch.setattr(suggestions.time, "sleep", lambda s: None)
+    artists = {"celine dion": 1}
+    related = [(10 + i, name) for i, name in enumerate(
+        ["Garou", "Lara Fabian", "Tina Arena", "Patrick Fiori", "Natasha St-Pier", "Isabelle Boulay", "Roch Voisine", "Hélène Ségara"])]
+    tops = {aid: [{"title": f"{name} récent", "album": {"id": aid * 10 + 1, "title": "Nouveau"}, "preview": "p", "duration": 200},
+                  {"title": f"{name} classique", "album": {"id": aid * 10 + 2, "title": "Ancien"}, "preview": "p", "duration": 210}]
+            for aid, name in related}
+    tops[10][0]["title"] = "Sous le vent"
+    years = {aid * 10 + 1: "2024-01-01" for aid, _ in related} | {aid * 10 + 2: "1998-05-01" for aid, _ in related}
+    years[777] = "2023-03-01"
+    years[778] = "1996-03-25"
+    calls = []
+
+    def get(url):
+        calls.append(url)
+        path = url.split("api.deezer.com/", 1)[1]
+        if path.startswith("search/artist"):
+            return {"data": [{"id": 1, "name": "Céline Dion"}]}
+        if path.startswith("search?"):  # titre de depart : une compilation recente, et l'original
+            return {"data": [{"title": "Pour que tu m'aimes encore", "artist": {"name": "Céline Dion"}, "album": {"id": 777}},
+                             {"title": "Pour que tu m'aimes encore", "artist": {"name": "Céline Dion"}, "album": {"id": 778}}]}
+        if "/related" in path:
+            return {"data": [{"id": aid, "name": name} for aid, name in related]}
+        if "/top" in path:
+            return {"data": tops[int(path.split("/")[1])]}
+        if path.startswith("album/"):
+            return {"release_date": years.get(int(path.split("/")[1]), "")}
+        raise AssertionError(path)
+    return get, calls
+
+
+class Lib:
+    def list_tracks(self):
+        return [{"artist": "Garou", "title": "Sous le vent"}]
+
+
+def test_artistes_similaires_sans_ce_qu_on_a_deja(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    page1 = s.for_artist("Céline Dion")
+    assert len(page1) == 5
+    assert page1[0] == {"title": "Garou classique", "artist": "Garou", "album": "Ancien", "duration": 210,
+                        "cover": "", "preview": "p", "year": None}  # "Sous le vent" : deja dans la bibliotheque
+    page2 = s.for_artist("Céline Dion", page=1)
+    assert {x["artist"] for x in page1}.isdisjoint({x["artist"] for x in page2})  # jamais deux fois le meme
+
+
+def test_meme_epoque_et_annee_d_origine(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    year = s.seed_year("Céline Dion", "Pour que tu m'aimes encore")
+    assert year == 1996  # l'original, pas la compilation de 2023
+    picks = s.for_artist("Céline Dion", year)
+    assert all(p["year"] == 1998 and p["title"].endswith("classique") for p in picks)
+
+
+def test_pas_interesse_retenu(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    first = s.for_artist("Céline Dion")[0]
+    s.dismiss(first["artist"], first["title"])
+    again = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)  # Audora relance
+    assert first["title"] not in [x["title"] for x in again.for_artist("Céline Dion")]
+
+
+def test_accueil_mélange_sans_doublon_et_peu_de_requetes(monkeypatch, tmp_path):
+    get, calls = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    home = s.for_home(["Céline Dion", "Céline Dion"])
+    assert len(home) == 5 and len({(x["artist"], x["title"]) for x in home}) == 5
+    before = len(calls)
+    s.for_artist("Céline Dion")  # deja demande : rien de plus a Deezer
+    assert len(calls) == before

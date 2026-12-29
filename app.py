@@ -73,6 +73,7 @@ from core.updater import Updater, enabled as updater_enabled
 from core.version import VERSION
 from core.phone import PhoneSync
 from core.social import Social
+from core.suggestions import Suggestions, track_key
 from core.server import start_server
 from core.taskbar import THUMB_ACTIONS, Taskbar
 from core.window_chrome import CustomTitleBar, enable_drag_regions, set_app_id
@@ -560,6 +561,69 @@ class Api:
     def record_play(self, track_id):
         self._app.library.record_play(int(track_id))
 
+    # --- Suggestions "Tu aimeras peut-etre" (voir core/suggestions.py) ---
+
+    def suggestions_for(self, artist, title=None, page=0):
+        """Titres d'artistes proches de `artist` ; avec `title`, de la meme epoque si possible."""
+        year = None
+        if title:
+            try:
+                year = self._app.suggestions.seed_year(artist, title)
+            except Exception:
+                year = None
+        try:
+            return self._app.suggestions.for_artist(str(artist), year, int(page))
+        except Exception as exc:
+            journal.log.info("Suggestions impossibles : %s", exc)
+            raise ValueError("Suggestions indisponibles : pas de connexion à internet ?")
+
+    def suggestions_home(self, page=0):
+        """"Suggestions pour toi" : a partir des derniers artistes telecharges et ecoutes."""
+        tracks = [t for t in self._app.library.list_tracks() if t["kind"] == "audio" and t["artist"] != "Artiste inconnu"]
+        recent = sorted(tracks, key=lambda t: t.get("added_at") or 0, reverse=True)
+        played = sorted(tracks, key=lambda t: t.get("last_played") or 0, reverse=True)
+        seeds = []
+        for t in [x for pair in zip(recent[:6], played[:6]) for x in pair]:
+            if t["artist"] not in seeds:
+                seeds.append(t["artist"])
+        try:
+            return self._app.suggestions.for_home(seeds[:3], int(page))
+        except Exception as exc:
+            journal.log.info("Suggestions impossibles : %s", exc)
+            return []
+
+    def suggestion_dismiss(self, artist, title):
+        self._app.suggestions.dismiss(str(artist), str(title))
+
+    def suggestion_download(self, items):
+        """Telecharge une ou plusieurs suggestions (une recherche YouTube par titre, espacees)."""
+        items = [i for i in (items or []) if isinstance(i, dict) and i.get("title")][:10]
+        if not items:
+            return 0
+        if len(items) == 1:
+            self._download_suggestion(items[0])
+            return 1
+
+        def run():
+            for n, item in enumerate(items):
+                if n:
+                    time.sleep(4)  # YouTube : pas de rafale de recherches
+                try:
+                    self._download_suggestion(item)
+                except Exception as exc:
+                    self._app.emit("toast", {"message": f"« {item.get('title')} » introuvable sur YouTube ({exc})"})
+        threading.Thread(target=run, daemon=True, name="suggestions").start()
+        return len(items)
+
+    def _download_suggestion(self, item):
+        artist, title = str(item.get("artist") or ""), str(item.get("title") or "")
+        results = youtube.search(f"{artist} {title}", limit=5, known_artists=self._app.library.known_artist_keys())
+        if not results:
+            raise ValueError("introuvable sur YouTube")
+        wanted = track_key(artist, "").split("|")[0]
+        best = next((r for r in results if wanted and wanted in track_key(r.get("artist") or "", "").split("|")[0]), results[0])
+        self._app.downloads.add(best["url"], format="mp3", title=best.get("raw_title") or f"{artist} - {title}", thumb=best.get("thumb"))
+
     # --- Statistiques ---
 
     def log_listen(self, entry):
@@ -627,6 +691,7 @@ class App:
         self.social = Social(self.emit, self._notify_friend, default_name=_default_name())
         self.phone = PhoneSync(self.library, self.config, self.emit, self.downloads, social=self.social)
         self.genres = GenreFinder(self.library, lambda: self.emit("library_changed"))
+        self.suggestions = Suggestions(self.library)
         self.covers = CoverFinder(self.library, lambda: self.emit("library_changed"))
         self.loudness = LoudnessAnalyzer(self.library, lambda: self.emit("library_changed"))
         self.lyrics = LyricsFinder(self.library, lambda: None)
