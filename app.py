@@ -59,7 +59,8 @@ from PIL import Image  # noqa: E402
 
 from core import search as youtube
 from core.downloads import DownloadManager
-from core import relocate
+from core import audio_device, relocate
+from core.titles import safe_filename
 from core.library import VIDEOS_FOLDER_NAME, Library, _move_to_recycle_bin
 from core.loudness import LoudnessAnalyzer
 from core import lyrics as lyrics_mod
@@ -226,6 +227,20 @@ class Api:
 
     def log_js_error(self, message):
         journal.log.error("Interface : %s", str(message)[:2000])
+
+    def save_image(self, data_url, name):
+        """Carte du recap : enregistree dans Images\\Audora, puis montree dans l'explorateur."""
+        import base64
+        header, _, data = str(data_url).partition(",")
+        if not header.startswith("data:image/png;base64"):
+            raise ValueError("Image invalide")
+        folder = os.path.join(os.path.expanduser("~"), "Pictures", "Audora")
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, safe_filename(os.path.splitext(str(name))[0], "Audora") + ".png")
+        with open(path, "wb") as f:
+            f.write(base64.b64decode(data))
+        subprocess.Popen(["explorer", "/select,", path])
+        return path
 
     def open_project_page(self, which="projet"):
         """Page du projet sur GitHub (seules ces adresses peuvent etre ouvertes d'ici)."""
@@ -544,6 +559,22 @@ class Api:
 
     def record_play(self, track_id):
         self._app.library.record_play(int(track_id))
+
+    # --- Statistiques ---
+
+    def log_listen(self, entry):
+        """Fin d'une ecoute dans le lecteur (titre change, fini, ou Audora ferme)."""
+        entry = dict(entry or {})
+        output = audio_device.current_output()
+        if output:
+            entry.update(device=output["name"], bluetooth=output["bluetooth"])
+        tid = entry.get("track_id")
+        entry["track_id"] = int(tid) if isinstance(tid, (int, float)) or (isinstance(tid, str) and tid.isdigit()) else None
+        entry["source"] = "pc"
+        self._app.library.log_listen(entry)
+
+    def get_listens(self):
+        return self._app.library.listens()
         self._app.schedule_jump_list_update()
 
     def set_playback_state(self, playing, title=None, artist=None):

@@ -326,9 +326,13 @@ class PhoneSync:
         excluded = excluded - set(ids) if sent else excluded | set(ids)
         self._config.set("phone_playlists_excluded", sorted(excluded))
 
-    def manifest(self):
+    def manifest(self, listens_after=None):
         self.sync_all_playlists()
         data = self._library.phone_manifest()
+        if listens_after is not None:
+            # Statistiques : le telephone recoit tout le journal des ecoutes (PC et telephone)
+            # qu'il n'a pas encore, pour afficher les memes chiffres que le PC.
+            data["listens"] = self._library.listens(listens_after)
         data["theme"] = self._config.get("theme")
         data["pc_name"] = self.pc_name()
         if self._social is not None:
@@ -415,6 +419,11 @@ class PhoneSync:
         removed_playlists = [int(i) for i in payload.get("removed_playlists") or [] if str(i).isdigit()]
         if removed_playlists:
             self._library.phone_remove("playlist", removed_playlists)
+        for entry in payload.get("listens") or []:  # ecoutes faites sur le telephone (statistiques)
+            if isinstance(entry, dict):
+                tid = entry.get("track_id")
+                self._library.log_listen({**entry, "source": "phone",
+                                          "track_id": tid if isinstance(tid, int) and tid > 0 else None})
         plays = payload.get("plays") or {}
         for track_id, count in plays.items():
             if str(track_id).isdigit() and isinstance(count, int) and 0 < count < 1000:
@@ -526,10 +535,11 @@ class _SyncHandler(http.server.BaseHTTPRequestHandler):
             if not device:
                 self._json(401, {"error": "Téléphone non associé"})
                 return
-            if path == "/sync/manifest":
-                self._json(200, self.sync.manifest())
-                return
             query = urllib.parse.parse_qs(self.path.split("?", 1)[1] if "?" in self.path else "")
+            if path == "/sync/manifest":
+                after = (query.get("listens_after") or [""])[0]
+                self._json(200, self.sync.manifest(int(after) if after.isdigit() else None))
+                return
             if path == "/sync/search":
                 self._json(200, {"results": self.sync.search((query.get("q") or [""])[0])})
                 return

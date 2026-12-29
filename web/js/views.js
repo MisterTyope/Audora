@@ -67,7 +67,7 @@ VIEWS.home = () => {
   const artists = getArtists().sort((a, b) => b.tracks.length - a.tracks.length).slice(0, 12);
   const videos = videoTracks().slice(0, 10);
 
-  let html = `
+  let html = `${recapBannerHTML()}
     <section class="resume">
       ${coverHTML(hero)}
       <div>

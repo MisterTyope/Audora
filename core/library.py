@@ -60,6 +60,25 @@ CREATE TABLE IF NOT EXISTS playlist_tracks (
     track_id INTEGER NOT NULL,
     position REAL NOT NULL
 );
+-- Journal des ecoutes (statistiques) : une ligne par ecoute, sur le PC ou le telephone. Titre,
+-- artiste, album et genre sont recopies : les stats restent justes meme si le titre est supprime.
+CREATE TABLE IF NOT EXISTS listens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid TEXT UNIQUE,
+    track_id INTEGER,
+    started_at REAL NOT NULL,
+    seconds REAL NOT NULL,
+    completed INTEGER DEFAULT 0,
+    source TEXT DEFAULT 'pc',
+    device TEXT,
+    bluetooth INTEGER DEFAULT 0,
+    title TEXT,
+    artist TEXT,
+    album TEXT,
+    genre TEXT,
+    duration REAL
+);
+CREATE INDEX IF NOT EXISTS listens_started ON listens (started_at);
 CREATE TABLE IF NOT EXISTS lyrics (
     track_id INTEGER PRIMARY KEY,
     synced TEXT,
@@ -548,6 +567,44 @@ class Library:
         """Ecoutes faites sur le telephone, renvoyees lors de la synchro."""
         self._exec("UPDATE tracks SET play_count = play_count + ?, last_played = ? WHERE id = ?",
                    (count, time.time(), track_id))
+
+    # --- Journal des ecoutes (statistiques) ---
+
+    MIN_LISTEN = 5  # en dessous, ce n'est pas une ecoute (titre passe aussitot)
+
+    def log_listen(self, entry):
+        """Ajoute une ecoute. entry : track_id (ou titre/artiste pour un titre hors bibliotheque),
+        started_at, seconds, completed, source, device, bluetooth, uid (evite les doublons)."""
+        seconds = float(entry.get("seconds") or 0)
+        if seconds < self.MIN_LISTEN:
+            return None
+        track = None
+        if entry.get("track_id") is not None:
+            track = self._one(
+                "SELECT t.title, t.artist, t.album, t.duration, COALESCE(NULLIF(t.genre_override, ''), NULLIF(g.genre, '')) AS genre "
+                "FROM tracks t LEFT JOIN artist_genres g ON g.artist = t.artist WHERE t.id = ?", (int(entry["track_id"]),))
+        track = track or {}
+        text = lambda key, n=200: (str(track.get(key) or entry.get(key) or "")[:n] or None)  # noqa: E731
+        started = float(entry.get("started_at") or time.time())
+        uid = str(entry.get("uid") or f"pc-{started:.3f}-{entry.get('track_id')}")[:80]
+        with self._lock:
+            cur = self._db.execute(
+                "INSERT OR IGNORE INTO listens (uid, track_id, started_at, seconds, completed, source, device, bluetooth, "
+                "title, artist, album, genre, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (uid, entry.get("track_id") if track else None, started, round(min(seconds, 6 * 3600), 1),
+                 1 if entry.get("completed") else 0, str(entry.get("source") or "pc")[:10],
+                 (str(entry.get("device") or "")[:80] or None), 1 if entry.get("bluetooth") else 0,
+                 text("title"), text("artist"), text("album"), text("genre", 40),
+                 float(track.get("duration") or entry.get("duration") or 0) or None))
+            self._db.commit()
+            return cur.lastrowid if cur.rowcount else None
+
+    def listens(self, after_id=0):
+        """Ecoutes (format court, pour les statistiques du PC et du telephone)."""
+        return [{"id": r["id"], "t": r["started_at"], "s": r["seconds"], "c": bool(r["completed"]), "src": r["source"],
+                 "dev": r["device"], "bt": bool(r["bluetooth"]), "tid": r["track_id"], "ti": r["title"], "ar": r["artist"],
+                 "al": r["album"], "g": r["genre"], "d": r["duration"]}
+                for r in self._all("SELECT * FROM listens WHERE id > ? ORDER BY id", (int(after_id),))]
 
     # --- Telephone ---
 

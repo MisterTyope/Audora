@@ -115,3 +115,23 @@ def test_playlist_creee_sur_le_telephone(sync, library, data_dir):
                             {"op": "update", "id": -5, "name": "Du tel 2"}])
     playlists = library.list_playlists()
     assert [(p["name"], p["track_ids"]) for p in playlists] == [("Du tel 2", [t1])]
+
+
+def test_journal_des_ecoutes(library, tmp_path):
+    """Statistiques : une ligne par ecoute, avec titre/artiste/genre recopies."""
+    tid = add_track(library, tmp_path, "Sous le vent.mp3", artist="Garou", title="Sous le vent")
+    assert library.log_listen({"track_id": tid, "started_at": 1000, "seconds": 3}) is None  # passe aussitot : pas compte
+    library.log_listen({"track_id": tid, "started_at": 1000, "seconds": 185.2, "completed": True,
+                        "device": "JBL Flip", "bluetooth": True})
+    library.log_listen({"track_id": None, "started_at": 2000, "seconds": 60, "title": "Get Lucky", "artist": "Daft Punk"})
+    # Meme ecoute renvoyee deux fois par le telephone : comptee une fois.
+    for _ in range(2):
+        library.log_listen({"uid": "tel-1", "track_id": tid, "started_at": 3000, "seconds": 90, "source": "phone"})
+    rows = library.listens()
+    assert [(r["ti"], r["ar"], r["src"]) for r in rows] == [
+        ("Sous le vent", "Garou", "pc"), ("Get Lucky", "Daft Punk", "pc"), ("Sous le vent", "Garou", "phone")]
+    assert rows[0]["c"] is True and rows[0]["bt"] is True and rows[0]["dev"] == "JBL Flip"
+    assert library.listens(after_id=rows[1]["id"])[0]["src"] == "phone"
+    # Titre supprime : l'ecoute reste dans les statistiques.
+    library._exec("DELETE FROM tracks WHERE id = ?", (tid,))
+    assert library.listens()[0]["ti"] == "Sous le vent"

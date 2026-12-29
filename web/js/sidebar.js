@@ -8,13 +8,14 @@ const NAV_ITEMS = {
   downloads: { icon: "download", label: "Téléchargements", badge: "dl-badge" },
   friends: { icon: "users", label: "Amis", badge: "friends-badge" },
   phone: { icon: "phone", label: "Téléphone" },
+  stats: { icon: "chart", label: "Statistiques" },
   library: { group: true, label: "Ma bibliothèque" },  // petit titre au-dessus des elements suivants
   songs: { icon: "note", label: "Titres" },
   artists: { icon: "mic", label: "Artistes" },
   albums: { icon: "disc", label: "Albums" },
   videos: { icon: "film", label: "Vidéos" },
 };
-const NAV_DEFAULT = ["home", "search", "downloads", "friends", "phone", "library", "songs", "artists", "albums", "videos"];
+const NAV_DEFAULT = ["home", "search", "downloads", "friends", "phone", "stats", "library", "songs", "artists", "albums", "videos"];
 
 /** [{id, visible}] dans l'ordre choisi (elements inconnus retires, nouveaux ajoutes a la fin). */
 function navLayout() {

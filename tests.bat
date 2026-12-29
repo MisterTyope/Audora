@@ -3,6 +3,7 @@ rem Lance tous les tests automatiques d'Audora (Python + JavaScript). Aucun ne t
 cd /d "%~dp0"
 python -m pytest tests -q -p no:cacheprovider || goto :error
 node --test tests\mixes.test.mjs || goto :error
+node --test tests\stats.test.mjs || goto :error
 echo.
 echo Tous les tests sont passes.
 pause

@@ -120,6 +120,7 @@ svg.ico.filled { fill: currentColor; stroke: none; }
   padding: 22px 6px 6px 12px; border-top: 1px solid var(--raise); margin-top: 14px;
 }
 .playlist-nav { flex: 1; overflow-y: auto; min-height: 0; display: flex; flex-direction: column; gap: 1px; }
+.playlist-nav > *, .nav { flex-shrink: 0; }  /* les playlists defilent au lieu de se tasser */
 .playlist-link {
   padding: 7px 12px; border-radius: var(--radius-s); text-align: left;
   color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -706,3 +707,86 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .nav-setting-row.group .nav-setting-label { font-size: 12px; font-weight: 700; color: var(--text-3); text-transform: none; }
 .nav-setting-label { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 14px; min-width: 0; }
 .nav-setting-label svg.ico { width: 18px; height: 18px; color: var(--text-2); }
+
+/* ---------- Statistiques ---------- */
+.stats-head { justify-content: space-between; }
+.stats-head .btn svg.ico { width: 18px; height: 18px; }
+.stats-periods { margin-bottom: 22px; }
+.stats-empty { padding: 18px 20px; margin-bottom: 18px; }
+.stats-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stats-cards.small { grid-template-columns: repeat(3, 1fr); margin: 0; }
+.stats-card { padding: 16px 18px; min-width: 0; }
+.stats-value { font: 800 30px/1.1 var(--font-display); letter-spacing: -.02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-cards.small .stats-value { font-size: 24px; }
+.stats-label { font-weight: 700; font-size: 13px; color: var(--text-2); margin-top: 4px; }
+.stats-sub { font-size: 12px; color: var(--text-3); margin-top: 4px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px; margin-bottom: 14px; }
+.stats-block { padding: 18px 20px; min-width: 0; }
+.stats-title { font: 700 17px/1.2 var(--font-display); margin: 0 0 12px; }
+.stats-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.stats-rank li { display: grid; grid-template-columns: 22px 36px minmax(0, 1fr) auto; gap: 10px; align-items: center; min-height: 36px; }
+.stats-rank li .cover { width: 36px; height: 36px; border-radius: 6px; grid-column: 2; }
+.stats-pos { font: 800 14px var(--font-display); color: var(--text-3); text-align: right; }
+.stats-rank li:first-child .stats-pos { color: var(--accent); }
+.stats-name { min-width: 0; grid-column: 3; }
+.stats-rank li:not(:has(.cover)) .stats-name { grid-column: 2 / 4; }
+.stats-name div { font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-name small { color: var(--text-3); font-size: 12px; }
+.stats-rank b { grid-column: 4; font-size: 12px; color: var(--text-2); font-weight: 600; white-space: nowrap; }
+.stats-bars { display: grid; gap: 3px; height: 110px; align-items: end; margin: 8px 0 22px; }
+.stats-bar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.stats-bar span { display: block; width: 100%; min-height: 2px; border-radius: 3px 3px 0 0; background: color-mix(in srgb, var(--accent) 35%, var(--raise)); }
+.stats-bar.top span { background: var(--accent); }
+.stats-bar small { position: absolute; bottom: -18px; left: 0; font-size: 10px; color: var(--text-3); white-space: nowrap; }
+.stats-donut { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 18px; align-items: center; }
+.stats-donut svg { width: 130px; height: 130px; }
+.stats-donut ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.stats-donut li { display: flex; align-items: center; gap: 8px; }
+.stats-donut li i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+.stats-donut li b { margin-left: auto; color: var(--text-2); font-weight: 600; }
+.stats-split { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; }
+.stats-split-legend { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); margin-top: 8px; }
+.stats-devices { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
+.stats-devices div { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.stats-devices svg.ico { width: 16px; height: 16px; color: var(--text-3); }
+.stats-devices span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap-banner { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto auto; gap: 14px; align-items: center; padding: 14px 18px; margin-bottom: 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); background: color-mix(in srgb, var(--accent) 12%, var(--surface, var(--raise))); }
+.recap-banner > svg.ico { width: 26px; height: 26px; color: var(--accent); }
+
+/* ---------- Recap en story ---------- */
+.story { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center;
+  background: color-mix(in srgb, #000 75%, transparent); backdrop-filter: blur(6px); }
+.story[hidden] { display: none; }
+.story-frame { position: relative; width: min(420px, 92vw); aspect-ratio: 9 / 16; max-height: 92vh; border-radius: 22px; overflow: hidden;
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 25%, var(--bg)) 45%, var(--bg)); box-shadow: 0 30px 80px rgb(0 0 0 / .5); }
+.story-progress { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; gap: 4px; z-index: 3; }
+.story-progress span { flex: 1; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .3); overflow: hidden; }
+.story-progress span.done i, .story-progress span.now i { display: block; height: 100%; background: #fff; }
+.story-progress span.now i { width: 0; animation: story-fill linear forwards; }
+.story-progress span.done i { width: 100%; }
+@keyframes story-fill { to { width: 100%; } }
+.story-close { position: absolute; top: 22px; right: 10px; z-index: 4; color: #fff; }
+.story-slide { position: absolute; inset: 0; padding: 70px 30px 40px; display: flex; flex-direction: column; justify-content: center; color: #fff;
+  animation: story-in .5s ease both; }
+@keyframes story-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.story-kicker { font: 700 14px var(--font-body); opacity: .85; margin-bottom: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.story-big { font: 800 64px/1.02 var(--font-display); letter-spacing: -.03em; margin: 0 0 14px; }
+.story-mid { font: 800 42px/1.05 var(--font-display); letter-spacing: -.02em; margin: 0 0 12px; overflow-wrap: anywhere; }
+.story-slide p { font-size: 17px; line-height: 1.45; opacity: .9; margin: 0; }
+.story-cover { width: 60%; aspect-ratio: 1; border-radius: 16px; overflow: hidden; margin-bottom: 22px; box-shadow: 0 16px 40px rgb(0 0 0 / .4); }
+.story-cover:empty { display: none; }
+.story-cover img { width: 100%; height: 100%; object-fit: cover; }
+.story-top { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.story-top li { display: grid; grid-template-columns: 22px 52px minmax(0, 1fr); gap: 12px; align-items: center; }
+.story-top li > span { font: 800 20px var(--font-display); }
+.story-top img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+.story-top li:not(:has(img)) div { grid-column: 2 / 4; }
+.story-top b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story-top small { opacity: .8; font-size: 13px; }
+.story-slide canvas { width: 62%; align-self: center; border-radius: 12px; box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.story-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; position: relative; z-index: 3; }
+.story-nav { position: absolute; top: 60px; bottom: 0; width: 35%; z-index: 2; }
+.story-nav.prev { left: 0; }
+.story-nav.next { right: 0; width: 65%; }
+@media (prefers-reduced-motion: reduce) { .story-slide { animation: none; } }
