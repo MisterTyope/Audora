@@ -36,7 +36,8 @@ final class Suggestions {
     private static final Map<Long, Integer> years = new HashMap<>();
 
     static String key(String text) {
-        String n = Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
+        // "Céline Dion" = "Celine Dion" : sans accents ni ponctuation
+        String n = Normalizer.normalize(text == null ? "" : text, Normalizer.Form.NFKD).replaceAll("\\p{M}+", "").toLowerCase(Locale.ROOT);
         StringBuilder s = new StringBuilder();
         for (int i = 0; i < n.length(); ) {
             int c = n.codePointAt(i);
@@ -52,8 +53,34 @@ final class Suggestions {
         return t.replaceAll("\\s{2,}", " ").trim();
     }
 
+    static String titleKey(String title) {
+        // "Lucie - Remasterise", "Lucie (Clip officiel)" -> "lucie"
+        String t = title == null ? "" : title;
+        int dash = t.indexOf(" - ");
+        return key(simpleTitle(dash > 0 ? t.substring(0, dash) : t));
+    }
+
     static String trackKey(String artist, String title) {
-        return key(artist) + "|" + key(simpleTitle(title));
+        return key(artist) + "|" + titleKey(title);
+    }
+
+    /** Meme morceau, malgre les petites differences d'ecriture entre YouTube et Deezer. */
+    static boolean sameTrack(String ownedArtist, String ownedTitle, String artist, String title) {
+        String a1 = key(ownedArtist), a2 = key(artist), t1 = titleKey(ownedTitle), t2 = titleKey(title);
+        if (a1.isEmpty() || a2.isEmpty() || t1.isEmpty() || t2.isEmpty() || !(a1.contains(a2) || a2.contains(a1))) return false;
+        return t1.equals(t2) || (Math.min(t1.length(), t2.length()) >= 5 && (t1.contains(t2) || t2.contains(t1)));
+    }
+
+    /** Ce qu'on a deja (bibliotheque, a peu pres), refuse ou garde. */
+    private static final class Owned {
+        final Set<String> refused = new HashSet<>();
+        final List<String[]> tracks = new ArrayList<>();
+
+        boolean has(String artist, String title) {
+            if (refused.contains(trackKey(artist, title))) return true;
+            for (String[] t : tracks) if (sameTrack(t[0], t[1], artist, title)) return true;
+            return false;
+        }
     }
 
     private static JSONObject call(String path) throws Exception {
@@ -150,19 +177,32 @@ final class Suggestions {
         }
     }
 
-    private static Set<String> owned(Context context) {
-        Set<String> keys = new HashSet<>();
+    private static Owned owned(Context context) {
+        Owned owned = new Owned();
         JSONArray tracks = Library.get(context).tracks();
         for (int i = 0; i < tracks.length(); i++) {
             JSONObject t = tracks.optJSONObject(i);
-            if (t != null) keys.add(trackKey(t.optString("artist"), t.optString("title")));
+            if (t != null) owned.tracks.add(new String[]{t.optString("artist"), t.optString("title")});
         }
-        Object dismissed = Library.get(context).opt("suggest_dismissed");
-        if (dismissed instanceof JSONArray) {
-            JSONArray d = (JSONArray) dismissed;
-            for (int i = 0; i < d.length(); i++) keys.add(d.optString(i));
+        for (String list : new String[]{"suggest_dismissed", "suggest_kept"}) {
+            Object saved = Library.get(context).opt(list);
+            if (saved instanceof JSONArray) {
+                JSONArray d = (JSONArray) saved;
+                for (int i = 0; i < d.length(); i++) owned.refused.add(d.optString(i));
+            }
         }
-        return keys;
+        return owned;
+    }
+
+    /** "Garder" : plus jamais propose, meme avant la fin du telechargement. */
+    static void keep(Context context, String artist, String title) {
+        Library lib = Library.get(context);
+        Object current = lib.opt("suggest_kept");
+        JSONArray list = current instanceof JSONArray ? (JSONArray) current : new JSONArray();
+        list.put(trackKey(artist, title));
+        while (list.length() > 5000) list.remove(0);
+        lib.put("suggest_kept", list);
+        lib.save();
     }
 
     static void dismiss(Context context, String artist, String title) {
@@ -180,7 +220,7 @@ final class Suggestions {
         Long id = artistId(artist);
         JSONArray out = new JSONArray();
         if (id == null) return out;
-        Set<String> owned = owned(context);
+        Owned owned = owned(context);
         List<JSONObject> picks = new ArrayList<>();
         for (Object[] rel : relatedOf(id)) {
             JSONObject pick = pick((Long) rel[0], (String) rel[1], owned, year);
@@ -191,12 +231,12 @@ final class Suggestions {
         return out;
     }
 
-    private static JSONObject pick(long artistId, String artistName, Set<String> owned, Integer year) throws Exception {
+    private static JSONObject pick(long artistId, String artistName, Owned owned, Integer year) throws Exception {
         JSONArray top = topOf(artistId);
         List<JSONObject> candidates = new ArrayList<>();
         for (int i = 0; i < top.length(); i++) {
             JSONObject t = top.getJSONObject(i);
-            if (!t.optString("title").isEmpty() && !owned.contains(trackKey(artistName, t.optString("title")))) candidates.add(t);
+            if (!t.optString("title").isEmpty() && !owned.has(artistName, t.optString("title"))) candidates.add(t);
         }
         if (candidates.isEmpty()) return null;
         JSONObject chosen = candidates.get(0);
@@ -257,12 +297,12 @@ final class Suggestions {
                 lib.save();
             }
         }
-        Set<String> owned = owned(context);
+        Owned owned = owned(context);
         JSONArray kept = new JSONArray();
         JSONArray items = mix.optJSONArray("items");
         for (int i = 0; items != null && i < items.length(); i++) {
             JSONObject s = items.getJSONObject(i);
-            if (!owned.contains(trackKey(s.optString("artist"), s.optString("title")))) kept.put(s);
+            if (!owned.has(s.optString("artist"), s.optString("title"))) kept.put(s);
         }
         return new JSONObject().put("week", mix.optString("week")).put("items", kept);
     }

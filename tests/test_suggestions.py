@@ -91,3 +91,30 @@ def test_mix_de_la_semaine_stable_puis_renouvele_le_lundi(monkeypatch, tmp_path)
     s.dismiss(first["items"][0]["artist"], first["items"][0]["title"])
     assert len(s.weekly(["Céline Dion"], now=monday + 4 * 86400)["items"]) == 7  # refuse : retire du mix
     assert s.weekly(["Céline Dion"], now=monday + 7 * 86400)["week"] == "2027-01-11"
+
+
+def test_deja_chez_moi_malgre_les_variantes_d_ecriture(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+
+    class MyLib:
+        tracks = [{"artist": "Garou", "title": "Garou classique - Remasterisé 2012"},   # " - ..." en plus
+                  {"artist": "Lara Fabiàn", "title": "Lara Fabian classique (Clip officiel)"}]  # accent different
+        def list_tracks(self):
+            return self.tracks
+    lib = MyLib()
+    s = suggestions.Suggestions(lib, path=str(tmp_path / "s.json"), get=get)
+    titles = [x["title"] for x in s.for_artist("Céline Dion")]
+    assert "Garou classique" not in titles and "Lara Fabian classique" not in titles
+    assert "Sous le vent" in titles  # Garou : un autre de ses titres est propose a la place
+    # Telecharge entre-temps : retire meme des suggestions gardees en memoire.
+    lib.tracks = lib.tracks + [{"artist": "Tina Arena", "title": "Tina Arena classique"}]
+    assert "Tina Arena classique" not in [x["title"] for x in s.for_artist("Céline Dion")]
+
+
+def test_garde_jamais_repropose_meme_avant_la_fin_du_telechargement(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    first = s.for_artist("Céline Dion")[0]
+    s.keep(first["artist"], first["title"])
+    s2 = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)  # Audora relance
+    assert first["title"] not in [x["title"] for x in s2.for_artist("Céline Dion")]

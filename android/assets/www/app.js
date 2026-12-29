@@ -1520,6 +1520,13 @@ function drawDeck() {
   const d = SUG.deck, root = $("#deck");
   if (!d || !root) return;
   const s = d.items[d.index];
+  if (s && d.shown === s && $("#deck-card")) {
+    // Meme carte (la suite des suggestions vient d'arriver) : on ne touche ni a la carte ni a l'extrait.
+    const count = root.querySelector(".deck-head .hint");
+    if (count) count.textContent = `${d.index + 1} / ${d.items.length}`;
+    return;
+  }
+  d.shown = s || null;
   let body;
   if (d.loading && !s) body = `<div class="deck-empty"><span class="spinner"></span><p>Recherche de titres pour toi…</p></div>`;
   else if (!s) {
@@ -1582,7 +1589,7 @@ function decideCard(choice) {
   const d = SUG.deck, s = d?.items[d.index];
   if (!s) return;
   $("#deck-card")?.classList.add(`out-${choice}`);
-  if (choice === "yes") { d.kept++; keepSuggestion(s); }
+  if (choice === "yes") { d.kept++; if (A.suggestKeep) A.suggestKeep(s.artist, s.title); keepSuggestion(s); }
   else if (choice === "no") {
     A.suggestDismiss(s.artist, s.title);
     if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== s);

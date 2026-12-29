@@ -638,6 +638,7 @@ class Api:
 
     def _download_suggestion(self, item):
         artist, title = str(item.get("artist") or ""), str(item.get("title") or "")
+        self._app.suggestions.keep(artist, title)  # plus jamais propose, meme si le telechargement echoue
         results = youtube.search(f"{artist} {title}", limit=5, known_artists=self._app.library.known_artist_keys())
         if not results:
             raise ValueError("introuvable sur YouTube")

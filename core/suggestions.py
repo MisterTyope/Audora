@@ -15,6 +15,7 @@ import logging
 import os
 import threading
 import time
+import unicodedata
 import urllib.parse
 
 from . import config
@@ -30,8 +31,28 @@ ERA_YEARS = 6        # "meme epoque" : sorti a +/- 6 ans pres
 CACHE_SECONDS = 6 * 3600
 
 
+def _plain(text):
+    """Cle sans accents ni ponctuation : "Céline Dion" = "Celine Dion"."""
+    text = unicodedata.normalize("NFKD", text or "")
+    return _key("".join(c for c in text if not unicodedata.combining(c)))
+
+
+def _title_key(title):
+    # "Lucie - Remasterise", "Lucie (Clip officiel)", "Lucie feat. X" -> "lucie"
+    return _plain(_simple_title((title or "").split(" - ")[0]))
+
+
 def track_key(artist, title):
-    return f"{_key(artist)}|{_key(_simple_title(title))}"
+    return f"{_plain(artist)}|{_title_key(title)}"
+
+
+def same_track(owned_artist, owned_title, artist, title):
+    """Meme morceau, malgre les petites differences d'ecriture entre YouTube et Deezer."""
+    a1, a2 = _plain(owned_artist), _plain(artist)
+    t1, t2 = _title_key(owned_title), _title_key(title)
+    if not (a1 and a2 and t1 and t2) or not (a1 in a2 or a2 in a1):
+        return False
+    return t1 == t2 or (min(len(t1), len(t2)) >= 5 and (t1 in t2 or t2 in t1))
 
 
 class Suggestions:
@@ -51,6 +72,7 @@ class Suggestions:
         except (OSError, ValueError):
             self.data = {}
         self.data.setdefault("dismissed", [])
+        self.data.setdefault("kept", [])  # gardes (en cours de telechargement ou deja la)
 
     def _save(self):
         try:
@@ -69,6 +91,14 @@ class Suggestions:
                 self.data["dismissed"] = (self.data["dismissed"] + [key])[-2000:]
                 self._save()
             self._cache.clear()
+
+    def keep(self, artist, title):
+        """"Garder" : plus jamais propose, meme avant la fin du telechargement."""
+        with self._lock:
+            key = track_key(artist, title)
+            if key not in self.data["kept"]:
+                self.data["kept"] = (self.data["kept"] + [key])[-5000:]
+                self._save()
 
     # --- Deezer (avec pauses, et memorise pour ne pas redemander) ---
 
@@ -126,15 +156,31 @@ class Suggestions:
     # --- Suggestions ---
 
     def _owned(self):
-        return {track_key(t["artist"], t["title"]) for t in self._library.list_tracks()} | set(self.data["dismissed"])
+        """Test "on l'a deja" : bibliotheque (a peu pres meme titre et meme artiste), refuses, gardes."""
+        refused = set(self.data["dismissed"]) | set(self.data["kept"])
+        by_artist = {}
+        for t in self._library.list_tracks():
+            by_artist.setdefault(_plain(t["artist"]), []).append(t["title"])
+
+        def owned(artist, title):
+            if track_key(artist, title) in refused:
+                return True
+            wanted = _plain(artist)
+            for owner, titles in by_artist.items():
+                if owner and wanted and (owner in wanted or wanted in owner):
+                    if any(same_track(owner, t, artist, title) for t in titles):
+                        return True
+            return False
+        return owned
 
     def for_artist(self, artist, year=None, page=0):
         """Jusqu'a COUNT titres d'artistes proches de `artist` (page suivante : "Autres suggestions")."""
         cache_key = (_key(artist), year, page)
         with self._lock:
             hit = self._cache.get(cache_key)
-            if hit and time.time() - hit[0] < CACHE_SECONDS:
-                return hit[1]
+        if hit and time.time() - hit[0] < CACHE_SECONDS:
+            owned = self._owned()  # telecharge ou refuse depuis : on le retire
+            return [x for x in hit[1] if not owned(x["artist"], x["title"])]
         artist_id = self._artist_id(artist)
         if not artist_id:
             return []
@@ -153,8 +199,7 @@ class Suggestions:
 
     def _pick(self, artist_id, artist_name, owned, year):
         """Le titre phare de cet artiste qu'on n'a pas encore (de la meme epoque si possible)."""
-        candidates = [t for t in self._top_of(artist_id)
-                      if t.get("title") and track_key(artist_name, t["title"]) not in owned]
+        candidates = [t for t in self._top_of(artist_id) if t.get("title") and not owned(artist_name, t["title"])]
         if not candidates:
             return None
         chosen, chosen_year = candidates[0], None
@@ -207,7 +252,7 @@ class Suggestions:
                 self.data["weekly"] = saved
                 self._save()
         owned = self._owned()
-        return {**saved, "items": [x for x in saved["items"] if track_key(x["artist"], x["title"]) not in owned]}
+        return {**saved, "items": [x for x in saved["items"] if not owned(x["artist"], x["title"])]}
 
     def for_home(self, seeds, page=0):
         """"Suggestions pour toi" : un peu de chaque artiste du moment, sans doublon."""

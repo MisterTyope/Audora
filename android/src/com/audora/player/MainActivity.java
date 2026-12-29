@@ -674,6 +674,12 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             }).start();
         }
 
+        /** "Garder" : ce titre ne sera plus propose, meme avant la fin du telechargement. */
+        @JavascriptInterface
+        public void suggestKeep(String artist, String title) {
+            Suggestions.keep(MainActivity.this, artist, title);
+        }
+
         /** "Pas interesse" : ce titre ne sera plus propose. */
         @JavascriptInterface
         public void suggestDismiss(String artist, String title) {
