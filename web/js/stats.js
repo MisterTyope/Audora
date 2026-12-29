@@ -346,9 +346,10 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/** Bandeau sur l'Accueil, du 1er decembre au 31 janvier. */
+/** Bandeau sur l'Accueil, du 15 decembre au 15 janvier (pas pour les nouveaux venus). */
 function recapBannerHTML() {
-  const year = ST.recapYear();
+  if (!STATS.listens) loadListens().then(() => { if (S.view.name === "home" && STATS.listens.length) refreshView(); });
+  const year = ST.recapBannerYear(STATS.listens || [], S.tracks);
   if (!year || S.recapBannerHidden) return "";
   return `<div class="panel recap-banner">${icon("sparkle")}<div><div class="setting-name">Ton récap ${year} est prêt</div>
     <div class="setting-value">Ce que tu as le plus écouté cette année, en quelques écrans.</div></div>

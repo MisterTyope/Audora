@@ -577,7 +577,7 @@ VIEWS.settings = () => {
   const card = (id, t, label) => `<button class="theme-card${current === id ? " active" : ""}" data-action="set-theme" data-theme="${id}">
       <div class="theme-swatch" style="background:${t[2]}"><b style="background:${t[6]}"></b><i style="background:${t[9]}"></i></div>
       <div class="theme-name">${esc(label)}</div></button>`;
-  let html = `<h1 class="title">Réglages</h1><p class="sub">Audora ${esc(A.version ? A.version() : "")} pour Android</p>`;
+  let html = `<h1 class="title">Réglages</h1><p class="sub">Audora ${esc(A.version ? A.version() : "")} pour Android</p>${statsSettingHTML()}`;
 
   html += `<section class="settings-section"><h2>Apparence</h2><div class="theme-grid">
     ${card("", pcTheme, "Comme le PC")}${THEMES.map((t) => card(t[0], t, t[1])).join("")}</div></section>`;
@@ -1238,16 +1238,17 @@ const statsListens = () => { try { return JSON.parse(A.listens ? A.listens() : "
 const pct = (x) => `${Math.round(x * 100)} %`;
 const fmtD = (s) => ST.formatDuration(s);
 
-/** Carte "Statistiques" + bandeau du récap (1er décembre - 31 janvier), sur l'Accueil. */
+/** Bandeau du récap sur l'Accueil : du 15 décembre au 15 janvier, pas pour les nouveaux venus. */
 function statsEntryHTML() {
-  const year = ST.recapYear();
-  let html = "";
-  if (year && !S.recapBannerHidden) {
-    html += `<div class="banner recap-banner"><div><strong>Ton récap ${year} est prêt ✨</strong><div class="hint">Ce que tu as le plus écouté cette année.</div></div>
-      <button class="btn primary" data-action="open-recap" data-year="${year}">Voir</button></div>`;
-  }
-  return html + `<button class="stats-entry" data-action="tab" data-view="stats">${icon("chart")}<span><b>Tes statistiques</b><small>Ce que tu écoutes, quand et comment</small></span></button>`;
+  const year = ST.recapBannerYear(statsListens(), S.lib.tracks);
+  if (!year || S.recapBannerHidden) return "";
+  return `<div class="banner recap-banner"><div><strong>Ton récap ${year} est prêt ✨</strong><div class="hint">Ce que tu as le plus écouté cette année.</div></div>
+    <button class="btn primary" data-action="open-recap" data-year="${year}">Voir</button></div>`;
 }
+
+/** Accès aux statistiques, en tête des Réglages. */
+const statsSettingHTML = () => `<button class="stats-entry" data-action="tab" data-view="stats">${icon("chart")}<span><b>Tes statistiques</b>
+  <small>Ce que tu écoutes, quand et comment, et ton récap de l'année</small></span></button>`;
 
 VIEWS.stats = () => {
   const listens = statsListens();

@@ -194,13 +194,29 @@
     };
   }
 
-  /** Annee dont on montre le recap : du 1er decembre au 31 janvier, l'annee qui se termine. */
+  /** Annee du recap annonce : du 15 decembre au 15 janvier, l'annee qui se termine. */
   function recapYear(now = Date.now() / 1000) {
     const d = new Date(now * 1000);
-    if (d.getMonth() === 11) return d.getFullYear();
-    if (d.getMonth() === 0) return d.getFullYear() - 1;
+    if (d.getMonth() === 11 && d.getDate() >= 15) return d.getFullYear();
+    if (d.getMonth() === 0 && d.getDate() <= 15) return d.getFullYear() - 1;
     return null;
   }
 
-  global.AudoraStats = { compute, recap, recapYear, periodRange, formatDuration, comparison, monthLabel, MONTHS, WEEKDAYS };
+  /** Debut de l'utilisation d'Audora : premier titre ajoute ou premiere ecoute. */
+  function firstUse(listens, tracks) {
+    let first = Infinity;
+    for (const t of tracks || []) if (t.added_at && t.added_at < first) first = t.added_at;
+    for (const l of listens || []) if (l.t && l.t < first) first = l.t;
+    return first === Infinity ? null : first;
+  }
+
+  /** Faut-il annoncer le recap ? Pendant sa periode, et pas aux nouveaux venus (moins d'un mois). */
+  function recapBannerYear(listens, tracks, now = Date.now() / 1000) {
+    const year = recapYear(now);
+    const since = firstUse(listens, tracks);
+    if (!year || since == null || now - since < 30 * DAY) return null;
+    return year;
+  }
+
+  global.AudoraStats = { compute, recap, recapYear, recapBannerYear, firstUse, periodRange, formatDuration, comparison, monthLabel, MONTHS, WEEKDAYS };
 })(typeof window !== "undefined" ? window : globalThis);

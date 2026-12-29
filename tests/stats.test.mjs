@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 createRequire(import.meta.url)("../web/shared/stats.js");
-const { compute, recap, recapYear, periodRange, formatDuration } = globalThis.AudoraStats;
+const { compute, recap, recapYear, recapBannerYear, periodRange, formatDuration } = globalThis.AudoraStats;
 
 const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).getTime() / 1000;
 const L = (t, s, ar, ti, extra = {}) => ({ t, s, ar, ti, c: s >= 150, src: "pc", g: "Pop", tid: null, ...extra });
@@ -73,9 +73,23 @@ test("vrai recap des qu'il y a assez d'ecoutes", () => {
 
 test("annee du recap et durees lisibles", () => {
   assert.equal(recapYear(at(2026, 12, 29)), 2026);
+  assert.equal(recapYear(at(2026, 12, 15)), 2026);
+  assert.equal(recapYear(at(2026, 12, 14)), null);  // trop tot
   assert.equal(recapYear(at(2027, 1, 15)), 2026);
+  assert.equal(recapYear(at(2027, 1, 16)), null);   // trop tard
   assert.equal(recapYear(at(2027, 6, 1)), null);
   assert.equal(formatDuration(45 * 60), "45 min");
   assert.equal(formatDuration(3 * 3600 + 5 * 60), "3 h 05");
   assert.equal(formatDuration(7200), "2 h");
+});
+
+test("bandeau du recap : pas pour les nouveaux venus", () => {
+  const now = at(2026, 12, 29);
+  const old = [{ added_at: at(2026, 10, 1) }];
+  const fresh = [{ added_at: at(2026, 12, 10) }];
+  assert.equal(recapBannerYear([], old, now), 2026);
+  assert.equal(recapBannerYear([], fresh, now), null);  // depuis 19 jours
+  assert.equal(recapBannerYear([{ t: at(2026, 11, 1), s: 60 }], fresh, now), 2026);  // ecoutait deja avant
+  assert.equal(recapBannerYear([], [], now), null);     // bibliotheque vide
+  assert.equal(recapBannerYear([], old, at(2027, 2, 1)), null);  // hors periode
 });
