@@ -742,6 +742,7 @@ const nav = { back: [], forward: [] };
 
 function go(name, param = null, { record = true, scroll = 0 } = {}) {
   if (previewState.id && name !== "search") stopPreview();
+  if (name !== "refused") stopRefusedPreview();
   const same = S.view.name === name && S.view.param === param;
   if (record && !same) {
     nav.back.push({ ...S.view, scroll: $("#view").scrollTop });

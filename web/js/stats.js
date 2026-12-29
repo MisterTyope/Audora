@@ -169,15 +169,18 @@ function splitHTML(parts) {
 
 /** Extraits ecoutes dans les suggestions : a part du temps d'ecoute. */
 function suggestionsStatsHTML(sg) {
+  const refusedLink = `<button class="btn small" data-action="open-refused" style="margin-top:12px">${icon("undo")}Titres refusés</button>`;
   if (!sg.previews) {
     return `<section class="panel stats-block"><h2 class="stats-title">Suggestions</h2>
-      <p class="muted">Ouvre « Ta découverte de la semaine » sur l'Accueil : les extraits écoutés et les titres gardés s'afficheront ici.</p></section>`;
+      <p class="muted">Ouvre « Ta découverte de la semaine » sur l'Accueil : les extraits écoutés et les titres gardés s'afficheront ici.</p>
+      ${refusedLink}</section>`;
   }
   const share = (n) => pct(n / sg.previews);
   return `<section class="panel stats-block"><h2 class="stats-title">Suggestions</h2>
     <div class="stats-cards small">${card(sg.previews, sg.previews > 1 ? "extraits écoutés" : "extrait écouté", fmtD(sg.seconds))}
       ${card(sg.kept, sg.kept > 1 ? "gardés" : "gardé", share(sg.kept))}${card(sg.dismissed, "pas pour toi", share(sg.dismissed))}</div>
-    <div class="stats-sub" style="margin-top:10px">${sg.later ? `${sg.later} mis de côté pour plus tard · ` : ""}Le temps des extraits ne compte pas dans ton temps d'écoute.</div></section>`;
+    <div class="stats-sub" style="margin-top:10px">${sg.later ? `${sg.later} mis de côté pour plus tard · ` : ""}Le temps des extraits ne compte pas dans ton temps d'écoute.</div>
+    ${refusedLink}</section>`;
 }
 
 function friendsStatsHTML() {

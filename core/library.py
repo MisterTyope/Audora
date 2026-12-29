@@ -608,6 +608,10 @@ class Library:
             self._db.commit()
             return cur.lastrowid if cur.rowcount else None
 
+    def forget_listen(self, uid):
+        """Ecoute annulee (choix fait par erreur sur une suggestion)."""
+        self._exec("DELETE FROM listens WHERE uid = ?", (str(uid),))
+
     def listens(self, after_id=0):
         """Ecoutes (format court, pour les statistiques du PC et du telephone)."""
         return [{"id": r["id"], "t": r["started_at"], "s": r["seconds"], "c": bool(r["completed"]), "src": r["source"],

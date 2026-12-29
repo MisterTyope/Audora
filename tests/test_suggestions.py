@@ -118,3 +118,20 @@ def test_garde_jamais_repropose_meme_avant_la_fin_du_telechargement(monkeypatch,
     s.keep(first["artist"], first["title"])
     s2 = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)  # Audora relance
     assert first["title"] not in [x["title"] for x in s2.for_artist("Céline Dion")]
+
+
+def test_refus_annule_et_liste_des_titres_refuses(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    first, second = s.for_artist("Céline Dion")[:2]
+    s.dismiss(first["artist"], first["title"], first)
+    s.dismiss(second["artist"], second["title"], second)
+    assert [x["title"] for x in s.dismissed()] == [second["title"], first["title"]]  # le plus recent d'abord
+    s.undismiss(first["artist"], first["title"])  # erreur de manip
+    again = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    assert [x["title"] for x in again.dismissed()] == [second["title"]]
+    titles = [x["title"] for x in again.for_artist("Céline Dion")]
+    assert first["title"] in titles and second["title"] not in titles
+    s.keep(first["artist"], first["title"])
+    s.unkeep(first["artist"], first["title"])  # "Garder" annule
+    assert first["title"] in [x["title"] for x in suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get).for_artist("Céline Dion")]

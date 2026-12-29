@@ -74,6 +74,7 @@ class Suggestions:
             self.data = {}
         self.data.setdefault("dismissed", [])
         self.data.setdefault("kept", [])  # gardes (en cours de telechargement ou deja la)
+        self.data.setdefault("dismissed_items", [])  # details des refus : liste "Titres refuses"
 
     def _save(self):
         try:
@@ -84,14 +85,37 @@ class Suggestions:
         except OSError:
             pass
 
-    def dismiss(self, artist, title):
-        """"Pas interesse" : ce titre ne sera plus propose."""
+    def dismiss(self, artist, title, item=None):
+        """"Pas interesse" : ce titre ne sera plus propose (il reste dans "Titres refuses")."""
         with self._lock:
             key = track_key(artist, title)
             if key not in self.data["dismissed"]:
                 self.data["dismissed"] = (self.data["dismissed"] + [key])[-2000:]
-                self._save()
-            self._cache.clear()
+            item = item or {}
+            details = {"key": key, "title": title, "artist": artist, "at": time.time(),
+                       **{k: item.get(k) for k in ("id", "cover", "album", "year", "duration") if item.get(k)}}
+            self.data["dismissed_items"] = [x for x in self.data["dismissed_items"] if x.get("key") != key][-1999:] + [details]
+            self._save()
+
+    def undismiss(self, artist, title):
+        """Erreur de manip : le titre redevient proposable."""
+        with self._lock:
+            key = track_key(artist, title)
+            self.data["dismissed"] = [k for k in self.data["dismissed"] if k != key]
+            self.data["dismissed_items"] = [x for x in self.data["dismissed_items"] if x.get("key") != key]
+            self._save()
+
+    def unkeep(self, artist, title):
+        """"Garder" annule avant le telechargement."""
+        with self._lock:
+            key = track_key(artist, title)
+            self.data["kept"] = [k for k in self.data["kept"] if k != key]
+            self._save()
+
+    def dismissed(self):
+        """Titres refuses, le plus recent en premier (pour les reecouter ou les remettre)."""
+        with self._lock:
+            return list(reversed(self.data["dismissed_items"]))
 
     def keep(self, artist, title):
         """"Garder" : plus jamais propose, meme avant la fin du telechargement."""

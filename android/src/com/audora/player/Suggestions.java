@@ -205,14 +205,70 @@ final class Suggestions {
         lib.save();
     }
 
-    static void dismiss(Context context, String artist, String title) {
+    private static JSONArray savedList(Library lib, String name) {
+        Object current = lib.opt(name);
+        return current instanceof JSONArray ? (JSONArray) current : new JSONArray();
+    }
+
+    /** Liste sans le titre "key" (cles seules, ou details avec un champ "key"). */
+    private static JSONArray without(JSONArray list, String key) {
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < list.length(); i++) {
+            Object x = list.opt(i);
+            String k = x instanceof JSONObject ? ((JSONObject) x).optString("key") : String.valueOf(x);
+            if (!key.equals(k)) kept.put(x);
+        }
+        return kept;
+    }
+
+    /** "Pas interesse" : plus propose, mais garde dans "Titres refuses" (details : id, pochette...). */
+    static synchronized void dismiss(Context context, String artist, String title, JSONObject details) {
         Library lib = Library.get(context);
-        Object current = lib.opt("suggest_dismissed");
-        JSONArray list = current instanceof JSONArray ? (JSONArray) current : new JSONArray();
-        list.put(trackKey(artist, title));
+        String key = trackKey(artist, title);
+        JSONArray list = without(savedList(lib, "suggest_dismissed"), key);
+        list.put(key);
         while (list.length() > 2000) list.remove(0);
         lib.put("suggest_dismissed", list);
+        JSONArray items = without(savedList(lib, "suggest_dismissed_items"), key);
+        try {
+            JSONObject item = new JSONObject().put("key", key).put("title", title).put("artist", artist)
+                    .put("at", System.currentTimeMillis() / 1000.0);
+            if (details != null) {
+                for (String k : new String[]{"id", "cover", "album", "year", "duration"}) {
+                    Object v = details.opt(k);
+                    if (v != null && v != JSONObject.NULL && !"".equals(v)) item.put(k, v);
+                }
+            }
+            items.put(item);
+        } catch (Exception ignored) {
+        }
+        while (items.length() > 2000) items.remove(0);
+        lib.put("suggest_dismissed_items", items);
         lib.save();
+    }
+
+    /** Erreur de manip : le titre redevient proposable. */
+    static synchronized void undismiss(Context context, String artist, String title) {
+        Library lib = Library.get(context);
+        String key = trackKey(artist, title);
+        lib.put("suggest_dismissed", without(savedList(lib, "suggest_dismissed"), key));
+        lib.put("suggest_dismissed_items", without(savedList(lib, "suggest_dismissed_items"), key));
+        lib.save();
+    }
+
+    /** "Garder" annule avant le telechargement. */
+    static synchronized void unkeep(Context context, String artist, String title) {
+        Library lib = Library.get(context);
+        lib.put("suggest_kept", without(savedList(lib, "suggest_kept"), trackKey(artist, title)));
+        lib.save();
+    }
+
+    /** Titres refuses, le plus recent en premier. */
+    static JSONArray dismissed(Context context) {
+        JSONArray items = savedList(Library.get(context), "suggest_dismissed_items");
+        JSONArray out = new JSONArray();
+        for (int i = items.length() - 1; i >= 0; i--) out.put(items.opt(i));
+        return out;
     }
 
     /** Jusqu'a COUNT titres d'artistes proches (page suivante : "Autres suggestions"). */

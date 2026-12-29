@@ -687,6 +687,7 @@ function go(name, param = null, push = false) {
 }
 
 function render() {
+  if (S.view.name !== "refused") stopRefused();
   S.lists = {};
   $("#view").innerHTML = VIEWS[S.view.name](S.view.param);
   MOUNTS[S.view.name]?.();
@@ -1253,6 +1254,10 @@ function statsEntryHTML() {
     <button class="btn primary" data-action="open-recap" data-year="${year}">Voir</button></div>`;
 }
 
+/** Suggestions passées en « Pas pour toi » : on peut les réécouter et les remettre. */
+const refusedEntryHTML = () => A.suggestDismissed ? `<button class="stats-entry" data-action="open-refused">${icon("undo")}<span><b>Titres refusés</b>
+  <small>Réécoute les suggestions passées en « Pas pour toi », remets-les ou télécharge-les</small></span></button>` : "";
+
 /** Accès aux statistiques, en tête des Réglages. */
 const statsSettingHTML = () => `<button class="stats-entry" data-action="tab" data-view="stats">${icon("chart")}<span><b>Tes statistiques</b>
   <small>Ce que tu écoutes, quand et comment, et ton récap de l'année</small></span></button>`;
@@ -1270,7 +1275,7 @@ VIEWS.stats = () => {
       ${card(s.downloadCount, s.downloadCount > 1 ? "téléchargements" : "téléchargement", s.suggestions.kept ? `dont ${s.suggestions.kept} suggérés` : "")}
       ${card(s.suggestions.previews, "extraits suggérés", s.suggestions.previews ? `${s.suggestions.kept} gardés · ${fmtD(s.suggestions.seconds)}` : "")}</div>`;
     return html + `<div class="soc-card"><div class="row-title">Pas encore d'écoute sur cette période</div>
-      <div class="row-sub">Audora note tes écoutes depuis la version 1.5.5 : écoute de la musique et reviens ici.</div></div>`;
+      <div class="row-sub">Audora note tes écoutes depuis la version 1.5.5 : écoute de la musique et reviens ici.</div></div>${refusedEntryHTML()}`;
   }
   html += `<div class="stats-cards">
     ${card(fmtD(s.seconds), "de musique", `${fmtD(s.perDay)} par jour`)}
@@ -1278,7 +1283,8 @@ VIEWS.stats = () => {
     ${card(s.activeDays, "jours d'écoute", `record : ${s.streak} d'affilée`)}
     ${card(s.topArtists[0]?.name || "—", "artiste n° 1", s.topArtists[0] ? fmtD(s.topArtists[0].seconds) : "")}
     ${card(s.downloadCount, s.downloadCount > 1 ? "téléchargements" : "téléchargement", s.suggestions.kept ? `dont ${s.suggestions.kept} suggérés` : "")}
-    ${card(s.suggestions.previews, "extraits suggérés", s.suggestions.previews ? `${s.suggestions.kept} gardés · ${fmtD(s.suggestions.seconds)}` : "à part du temps d'écoute")}</div>`;
+    ${card(s.suggestions.previews, "extraits suggérés", s.suggestions.previews ? `${s.suggestions.kept} gardés · ${fmtD(s.suggestions.seconds)}` : "à part du temps d'écoute")}</div>
+    ${refusedEntryHTML()}`;
   html += section("Titres les plus écoutés", rank(s.topTracks, (t) => [t.title, t.artist, `${t.count}×`], (t) => t.tid));
   html += section("Artistes", rank(s.topArtists, (a) => [a.name, "", fmtD(a.seconds)]));
   html += section("Genres", s.genres.slice(0, 6).map((g) => `<div class="stats-hbar"><span>${esc(g.name)}</span><i><b style="width:${Math.round(g.share * 100)}%"></b></i><small>${pct(g.share)}</small></div>`).join(""));
@@ -1444,7 +1450,9 @@ const statsActions = {
 // ---------- Découverte : mix de la semaine et cartes à faire glisser (Suggestions.java) ----------
 // Glisser à droite = garder (téléchargé), à gauche = pas intéressé, vers le haut = plus tard.
 
-const SUG = { weekly: null, deck: null, queue: [], busy: false, lastDownload: null };
+const SUG = { weekly: null, deck: null, queue: [], busy: false, lastDownload: null, refused: null };
+const UNDO_GRACE_MS = 6000;  // un titre garde attend ce delai avant sa recherche YouTube : "Annuler" reste possible
+Object.assign(ICONS, { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>' });
 const native = (method, ...args) => new Promise((resolve, reject) => {
   const id = String(++requestSeq);
   pending.set(id, { resolve, reject });
@@ -1490,7 +1498,7 @@ const discoverEntryHTML = (artist, title, label) => `<button class="stats-entry"
 async function openDeck({ title, items = null, seed = null }) {
   stopPreview();
   A.command("pause", 0);
-  SUG.deck = { title, items: items || [], index: 0, kept: 0, seed, page: 0, loading: !items };
+  SUG.deck = { title, items: items || [], index: 0, kept: 0, seed, page: 0, loading: !items, history: [] };
   let root = $("#deck");
   if (!root) { root = document.createElement("div"); root.id = "deck"; root.className = "deck"; document.body.appendChild(root); }
   root.hidden = false;
@@ -1530,6 +1538,7 @@ function drawDeck() {
     // Meme carte (la suite des suggestions vient d'arriver) : on ne touche ni a la carte ni a l'extrait.
     const count = root.querySelector(".deck-head .hint");
     if (count) count.textContent = `${d.index + 1} / ${d.items.length}`;
+    drawDeckFoot();
     return;
   }
   d.shown = s || null;
@@ -1539,7 +1548,7 @@ function drawDeck() {
     body = `<div class="deck-empty"><div style="font-size:40px">✨</div><h2>C'est tout pour le moment !</h2>
       <p>${d.kept ? `${plural(d.kept, "titre")} gardé${d.kept > 1 ? "s" : ""} : téléchargement en cours.` : "Rien ne t'a plu cette fois ?"}</p>
       <div class="soc-actions" style="justify-content:center"><button class="btn primary" data-action="deck-more">Encore des titres</button>
-      <button class="btn" data-action="deck-close">Fermer</button></div></div>`;
+      <button class="btn" data-action="deck-close">Fermer</button></div></div><div class="deck-foot" id="deck-foot"></div>`;
   } else {
     body = `<div class="deck-card" id="deck-card"><div class="deck-cover">${s.cover ? `<img src="${esc(s.cover)}" alt="" draggable="false">` : coverHTML({ title: s.title, artist: s.artist })}
         <span class="deck-stamp keep">GARDER</span><span class="deck-stamp skip">NON</span></div>
@@ -1548,21 +1557,33 @@ function drawDeck() {
       <div class="deck-actions"><button class="deck-btn no" data-action="deck-no" aria-label="Pas intéressé">${icon("close")}</button>
         <button class="deck-btn later" data-action="deck-later" aria-label="Plus tard">${icon("next")}</button>
         <button class="deck-btn yes" data-action="deck-yes" aria-label="Garder">${icon("heart")}</button></div>
-      <p class="deck-hint">Glisse la carte : à droite pour garder, à gauche pour passer</p>`;
+      <div class="deck-foot" id="deck-foot"></div>`;
   }
   root.innerHTML = `<div class="deck-head"><div><b>${esc(d.title)}</b><div class="hint">${s ? `${d.index + 1} / ${d.items.length}` : ""}</div></div>
     <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div>${body}`;
+  drawDeckFoot();
   if (s) { swipe($("#deck-card")); playCard(s); } else { previewAudio.pause(); }
+}
+
+/** Sous les boutons : "Annuler" apres un choix (erreur de manip), sinon l'aide. */
+function drawDeckFoot() {
+  const foot = $("#deck-foot"), d = SUG.deck, last = d?.history.at(-1);
+  if (!foot) return;
+  foot.innerHTML = last ? `<button class="deck-undo" data-action="deck-undo">${icon("undo")}Annuler « ${esc(last.s.title)} »</button>`
+    : d?.items[d.index] ? `<p class="deck-hint">Glisse la carte : à droite pour garder, à gauche pour passer</p>` : "";
 }
 
 /** Statistiques : l'extrait de la carte qui s'en va (temps ecoute et choix), compte a part. */
 function logCardPreview(choice) {
   const d = SUG.deck, s = d?.listening;
-  if (!s) return;
+  if (!s) return null;
   d.listening = null;
   const seconds = previewAudio.getAttribute("src") ? previewAudio.currentTime : 0;
-  if (seconds >= 1 && A.logSuggestion) A.logSuggestion(JSON.stringify({ title: s.title, artist: s.artist, duration: s.duration,
+  if (seconds < 1 || !A.logSuggestion) return null;
+  const uid = `tel-sug-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  A.logSuggestion(JSON.stringify({ uid, title: s.title, artist: s.artist, duration: s.duration,
     started_at: d.listenStart, seconds: Math.round(seconds * 10) / 10, choice }));
+  return uid;
 }
 
 /** Les liens d'extraits Deezer expirent (une vingtaine de minutes) : on en redemande un au besoin. */
@@ -1609,31 +1630,64 @@ function swipe(card) {
   card.addEventListener("pointercancel", end);
 }
 
+const dismissDetails = (s) => JSON.stringify({ id: s.id, cover: s.cover, album: s.album, year: s.year, duration: s.duration });
+
 function decideCard(choice) {
   const d = SUG.deck, s = d?.items[d.index];
-  if (!s) return;
-  logCardPreview(choice);
+  if (!s || d.moving) return;
+  d.moving = true;
+  const step = { s, choice, uid: logCardPreview(choice), weeklyAt: SUG.weekly ? SUG.weekly.items.indexOf(s) : -1 };
   $("#deck-card")?.classList.add(`out-${choice}`);
   if (choice === "yes") { d.kept++; if (A.suggestKeep) A.suggestKeep(s.artist, s.title); keepSuggestion(s); }
   else if (choice === "no") {
-    A.suggestDismiss(s.artist, s.title);
+    A.suggestDismiss(s.artist, s.title, dismissDetails(s));
     if (SUG.weekly) SUG.weekly.items = SUG.weekly.items.filter((x) => x !== s);
   }
+  d.history = [...d.history, step].slice(-30);
   setTimeout(() => {
+    d.moving = false;
+    if (SUG.deck !== d) return;
     d.index++;
     drawDeck();
     if (d.index >= d.items.length - 1 && !d.loading && d.seed) moreCards().then(drawDeck);
   }, 240);
 }
 
-/** "Garder" : une recherche YouTube à la fois, espacées, puis téléchargement sur le téléphone. */
+/** Erreur de manip : la carte precedente revient (avec son extrait) et son choix est efface. */
+function undoCard() {
+  const d = SUG.deck, last = d?.history.at(-1);
+  if (!last || d.moving) return;
+  d.history = d.history.slice(0, -1);
+  if (last.choice === "yes") {
+    const queued = SUG.queue.findIndex((q) => q.s === last.s);
+    if (queued < 0) { toast(`« ${last.s.title} » est déjà en téléchargement`); drawDeckFoot(); return; }
+    SUG.queue.splice(queued, 1);
+    d.kept--;
+    if (A.suggestUnkeep) A.suggestUnkeep(last.s.artist, last.s.title);
+  } else if (last.choice === "no") {
+    if (A.suggestUndismiss) A.suggestUndismiss(last.s.artist, last.s.title);
+    const w = SUG.weekly;
+    if (w && last.weeklyAt >= 0 && !w.items.includes(last.s)) w.items.splice(Math.min(last.weeklyAt, w.items.length), 0, last.s);
+  }
+  if (last.uid && A.forgetListen) A.forgetListen(last.uid);
+  logCardPreview(null);  // l'extrait de la carte affichee, s'il a ete ecoute
+  d.index = Math.max(0, d.items.indexOf(last.s));
+  d.shown = null;
+  drawDeck();
+}
+
+/** "Garder" : une recherche YouTube à la fois, espacées, puis téléchargement sur le téléphone.
+ *  Chaque titre attend quelques secondes avant de partir : on peut encore l'annuler. */
 function keepSuggestion(s) {
-  SUG.queue.push(s);
+  SUG.queue.push({ s, at: Date.now() + UNDO_GRACE_MS });
   if (SUG.busy) return;
   SUG.busy = true;
   (async () => {
     while (SUG.queue.length) {
-      const item = SUG.queue.shift();
+      const next = SUG.queue[0];
+      if (next.at > Date.now()) await new Promise((r) => setTimeout(r, next.at - Date.now()));
+      if (SUG.queue[0] !== next) continue;  // annule entre-temps
+      const item = SUG.queue.shift().s;
       try {
         const data = await yt("ytSearch", `${item.artist} ${item.title}`);
         const results = (data.results || []).map(cleanResult);
@@ -1657,8 +1711,87 @@ const suggestActions = {
   "deck-no": () => decideCard("no"),
   "deck-later": () => decideCard("later"),
   "deck-close": () => closeDeck(),
+  "deck-undo": () => undoCard(),
   "deck-more": async () => { if (SUG.deck) { await moreCards(); drawDeck(); } },
+  "open-refused": () => { SUG.refused = null; go("refused", null, true); },
+  "refused-play": (el) => { const t = refusedAt(el); if (t) playRefused(t); },
+  "refused-restore": (el) => {
+    const t = refusedAt(el);
+    if (!t) return;
+    A.suggestUndismiss(t.artist, t.title);
+    dropRefused(t);
+    toast(`« ${t.title} » pourra de nouveau t'être proposé`);
+  },
+  "refused-download": (el) => {
+    const t = refusedAt(el);
+    if (!t) return;
+    A.suggestUndismiss(t.artist, t.title);
+    if (A.suggestKeep) A.suggestKeep(t.artist, t.title);
+    dropRefused(t);
+    keepSuggestion(t);
+    toast(`« ${t.title} » va être téléchargé`);
+  },
 };
+
+// ---------- Titres refusés : les réécouter, les remettre, les télécharger ----------
+
+VIEWS.refused = () => {
+  if (!SUG.refused) {
+    let items = [];
+    try { items = JSON.parse(A.suggestDismissed ? A.suggestDismissed() : "[]"); } catch { /* liste illisible : vide */ }
+    SUG.refused = { items, playing: null, loading: false };
+  }
+  const r = SUG.refused;
+  const head = `${backButton()}<div class="page-head"><div><h1 class="title">Titres refusés</h1>
+    <p class="sub">Les suggestions passées en « Pas pour toi » : réécoute, remets-les ou télécharge-les</p></div></div>`;
+  if (!r.items.length) return head + `<div class="soc-card"><div class="row-sub">Aucun titre refusé pour le moment.</div></div>`;
+  return head + r.items.map((t, i) => {
+    const playing = r.playing === t;
+    return `<div class="soc-card refused-row${playing ? " previewing" : ""}">
+      <button class="refused-cover" data-action="refused-play" data-i="${i}" aria-label="${playing ? "Arrêter l'extrait" : "Écouter l'extrait"}">
+        ${t.cover ? `<img src="${esc(t.cover)}" alt="" loading="lazy">` : coverHTML({ title: t.title, artist: t.artist })}
+        <span class="refused-badge">${playing && r.loading ? '<span class="spinner"></span>' : icon(playing ? "pause" : "play")}</span></button>
+      <div style="min-width:0"><div class="row-title">${esc(t.title)}</div>
+        <div class="row-sub">${esc(t.artist)} · refusé le ${new Date(t.at * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}</div></div>
+      <div class="refused-actions"><button class="btn" data-action="refused-restore" data-i="${i}">${icon("undo")}Remettre</button>
+        <button class="btn primary" data-action="refused-download" data-i="${i}">${icon("download")}Télécharger</button></div></div>`;
+  }).join("");
+};
+
+function stopRefused() {
+  const r = SUG.refused;
+  if (!r?.playing) return;
+  r.playing = null;
+  previewAudio.onended = null;
+  previewAudio.pause();
+  previewAudio.removeAttribute("src");
+}
+
+async function playRefused(t) {
+  const r = SUG.refused;
+  if (r.playing === t) { stopRefused(); refresh(); return; }
+  stopRefused();
+  stopPreview();
+  A.command("pause", 0);
+  Object.assign(r, { playing: t, loading: true });
+  refresh();
+  const url = A.suggestPreview ? await native("suggestPreview", String(t.id || ""), t.artist, t.title).catch(() => "") : "";
+  if (r.playing !== t) return;
+  r.loading = false;
+  if (!url) { r.playing = null; toast("Pas d'extrait disponible pour ce titre", "error"); refresh(); return; }
+  previewAudio.src = url;
+  previewAudio.onended = () => { if (r.playing === t) { r.playing = null; if (S.view.name === "refused") refresh(); } };
+  previewAudio.play().catch(() => {});
+  refresh();
+}
+
+const refusedAt = (el) => SUG.refused?.items[+el.dataset.i];
+
+function dropRefused(t) {
+  if (SUG.refused.playing === t) stopRefused();
+  SUG.refused.items = SUG.refused.items.filter((x) => x !== t);
+  refresh();
+}
 
 const ACTIONS = {
   ...socialActions,

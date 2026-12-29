@@ -619,8 +619,17 @@ class Api:
         except Exception:
             return ""
 
-    def suggestion_dismiss(self, artist, title):
-        self._app.suggestions.dismiss(str(artist), str(title))
+    def suggestion_dismiss(self, artist, title, item=None):
+        self._app.suggestions.dismiss(str(artist), str(title), item if isinstance(item, dict) else None)
+
+    def suggestion_undismiss(self, artist, title):
+        self._app.suggestions.undismiss(str(artist), str(title))
+
+    def suggestions_dismissed(self):
+        return self._app.suggestions.dismissed()
+
+    def forget_listen(self, uid):
+        self._app.library.forget_listen(uid)
 
     def suggestion_download(self, items):
         """Telecharge une ou plusieurs suggestions (une recherche YouTube par titre, espacees)."""

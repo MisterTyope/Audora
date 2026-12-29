@@ -697,8 +697,37 @@ public class MainActivity extends Activity implements PlayerService.Listener {
 
         /** "Pas interesse" : ce titre ne sera plus propose. */
         @JavascriptInterface
-        public void suggestDismiss(String artist, String title) {
-            Suggestions.dismiss(MainActivity.this, artist, title);
+        public void suggestDismiss(String artist, String title, String details) {
+            JSONObject d = null;
+            try {
+                d = new JSONObject(details);
+            } catch (Exception ignored) {
+            }
+            Suggestions.dismiss(MainActivity.this, artist, title, d);
+        }
+
+        /** Erreur de manip : le titre refuse redevient proposable. */
+        @JavascriptInterface
+        public void suggestUndismiss(String artist, String title) {
+            Suggestions.undismiss(MainActivity.this, artist, title);
+        }
+
+        /** "Garder" annule avant le telechargement. */
+        @JavascriptInterface
+        public void suggestUnkeep(String artist, String title) {
+            Suggestions.unkeep(MainActivity.this, artist, title);
+        }
+
+        /** Liste "Titres refuses". */
+        @JavascriptInterface
+        public String suggestDismissed() {
+            return Suggestions.dismissed(MainActivity.this).toString();
+        }
+
+        /** Choix annule : son extrait ne compte plus dans les statistiques. */
+        @JavascriptInterface
+        public void forgetListen(String uid) {
+            ListenLog.forget(MainActivity.this, uid);
         }
 
         /** Extrait ecoute dans les suggestions (statistiques, a part du temps d'ecoute). */

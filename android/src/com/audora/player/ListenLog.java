@@ -123,7 +123,7 @@ final class ListenLog {
             if (seconds < 1) return;
             long started = (long) (s.optDouble("started_at", System.currentTimeMillis() / 1000.0) * 1000);
             JSONObject entry = new JSONObject()
-                    .put("uid", "tel-sug-" + started).put("track_id", JSONObject.NULL)
+                    .put("uid", s.optString("uid", "tel-sug-" + started)).put("track_id", JSONObject.NULL)
                     .put("started_at", started / 1000.0).put("seconds", seconds).put("completed", seconds >= 29)
                     .put("source", "suggest").put("choice", s.optString("choice", ""))
                     .put("title", s.optString("title")).put("artist", s.optString("artist")).put("album", "").put("genre", "")
@@ -133,6 +133,17 @@ final class ListenLog {
             write(pendingFile(context), pending);
         } catch (Exception ignored) {
         }
+    }
+
+    /** Choix annule dans les suggestions : on oublie son extrait (s'il n'est pas deja parti au PC). */
+    static synchronized void forget(Context context, String uid) {
+        JSONArray pending = read(pendingFile(context));
+        JSONArray kept = new JSONArray();
+        for (int i = 0; i < pending.length(); i++) {
+            JSONObject p = pending.optJSONObject(i);
+            if (p == null || !uid.equals(p.optString("uid"))) kept.put(p);
+        }
+        if (kept.length() != pending.length()) write(pendingFile(context), kept);
     }
 
     static JSONArray pending(Context context) {
