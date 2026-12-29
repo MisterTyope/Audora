@@ -93,3 +93,17 @@ test("bandeau du recap : pas pour les nouveaux venus", () => {
   assert.equal(recapBannerYear([], [], now), null);     // bibliotheque vide
   assert.equal(recapBannerYear([], old, at(2027, 2, 1)), null);  // hors periode
 });
+
+test("extraits des suggestions comptes a part", () => {
+  const range = periodRange("year", at(2027, 6, 1), 2027);
+  const mix = listens.concat([
+    { t: at(2027, 3, 9), s: 30, src: "pc-suggest", ch: "yes", ar: "Lara Fabian", ti: "Je t'aime" },
+    { t: at(2027, 3, 9), s: 12, src: "phone-suggest", ch: "no", ar: "Tina Arena", ti: "Aller plus haut" },
+    { t: at(2027, 3, 9), s: 3, src: "pc-suggest", ch: "later", ar: "Fiori", ti: "Belle" },
+  ]);
+  const s = compute(mix, { ...range, now: at(2027, 6, 1) });
+  assert.equal(s.seconds, 840);  // le temps d'ecoute ne bouge pas
+  assert.equal(s.listens, 5);
+  assert.ok(!s.topArtists.some((a) => a.name === "Lara Fabian"));
+  assert.deepEqual(s.suggestions, { previews: 3, seconds: 45, kept: 1, dismissed: 1, later: 1 });
+});

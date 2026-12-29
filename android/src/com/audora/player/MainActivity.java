@@ -674,6 +674,21 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             }).start();
         }
 
+        /** Nouveau lien d'extrait (ceux de Deezer expirent) ; reponse via l'evenement "yt". */
+        @JavascriptInterface
+        public void suggestPreview(String requestId, String trackId, String artist, String title) {
+            new Thread(() -> {
+                JSONObject response = new JSONObject();
+                try {
+                    long id = trackId == null || trackId.isEmpty() || "null".equals(trackId) ? 0 : Long.parseLong(trackId);
+                    response.put("id", requestId).put("data", Suggestions.freshPreview(id, artist, title)).put("ok", true);
+                } catch (Exception e) {
+                    replyError(response, e);
+                }
+                emit("yt", response.toString());
+            }).start();
+        }
+
         /** "Garder" : ce titre ne sera plus propose, meme avant la fin du telechargement. */
         @JavascriptInterface
         public void suggestKeep(String artist, String title) {
@@ -684,6 +699,15 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         @JavascriptInterface
         public void suggestDismiss(String artist, String title) {
             Suggestions.dismiss(MainActivity.this, artist, title);
+        }
+
+        /** Extrait ecoute dans les suggestions (statistiques, a part du temps d'ecoute). */
+        @JavascriptInterface
+        public void logSuggestion(String json) {
+            try {
+                ListenLog.recordSuggestion(MainActivity.this, new JSONObject(json));
+            } catch (Exception ignored) {
+            }
         }
 
         /** Journal des ecoutes (PC et telephone), pour les statistiques. */

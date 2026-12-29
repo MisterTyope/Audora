@@ -73,7 +73,11 @@ VIEWS.stats = () => {
     <div class="segmented stats-periods">${PERIODS.map(([id, label]) =>
       `<button class="${STATS.period === id ? "active" : ""}" data-action="stats-period" data-period="${id}">${label}</button>`).join("")}</div>`;
 
+  const sg = s.suggestions;
+  const downloadsCard = card(s.downloadCount, s.downloadCount > 1 ? "téléchargements" : "téléchargement",
+    sg.kept ? `dont ${sg.kept} grâce aux suggestions` : "");
   if (!s.listens) {
+    if (s.downloadCount || sg.previews) html += `<div class="stats-cards">${downloadsCard}</div>`;
     html += `<div class="panel stats-empty"><div class="setting-name">Pas encore d'écoute sur cette période</div>
       <div class="setting-value">Audora note tes écoutes depuis la version 1.5.5, sur ton PC et ton téléphone.
         Écoute de la musique et reviens ici : les chiffres se remplissent tout seuls.</div></div>`;
@@ -83,6 +87,7 @@ VIEWS.stats = () => {
       ${card(s.listens, s.listens > 1 ? "écoutes" : "écoute", `${pct(s.completedRate)} jusqu'au bout`)}
       ${card(s.activeDays, s.activeDays > 1 ? "jours d'écoute" : "jour d'écoute", `record : ${s.streak} jour${s.streak > 1 ? "s" : ""} d'affilée`)}
       ${card(s.topArtists.length ? s.topArtists[0].name : "—", "ton artiste n° 1", s.topArtists[0] ? fmtD(s.topArtists[0].seconds) : "")}
+      ${downloadsCard}
     </div>`;
     html += `<div class="stats-grid">
       <section class="panel stats-block"><h2 class="stats-title">Titres les plus écoutés</h2>${rankList(s.topTracks, (t) =>
@@ -114,6 +119,7 @@ VIEWS.stats = () => {
     <section class="panel stats-block"><h2 class="stats-title">Téléchargements ${STATS.period === "all" ? "" : "cette année"}</h2>
       ${dl.downloads.length ? `<div class="stats-sub">${dl.downloadCount} titre${dl.downloadCount > 1 ? "s" : ""}</div>${barsHTML(dlBars.map((d) => d.count), (i) => short(dlBars[i].key), true)}`
         : `<p class="muted">Aucun téléchargement sur cette période.</p>`}</section>
+    ${suggestionsStatsHTML(s.suggestions)}
     ${friendsStatsHTML()}
   </div>`;
   return html;
@@ -159,6 +165,19 @@ function splitHTML(parts) {
   const total = parts.reduce((x, p) => x + p[1], 0) || 1;
   return `<div class="stats-split">${parts.map(([name, v], i) => `<span style="flex:${Math.max(v, 0.0001)};background:${DONUT_COLORS[i]}"></span>`).join("")}</div>
     <div class="stats-split-legend">${parts.map(([name, v]) => `<span>${esc(name)} <b>${pct(v / total)}</b></span>`).join("")}</div>`;
+}
+
+/** Extraits ecoutes dans les suggestions : a part du temps d'ecoute. */
+function suggestionsStatsHTML(sg) {
+  if (!sg.previews) {
+    return `<section class="panel stats-block"><h2 class="stats-title">Suggestions</h2>
+      <p class="muted">Ouvre « Ta découverte de la semaine » sur l'Accueil : les extraits écoutés et les titres gardés s'afficheront ici.</p></section>`;
+  }
+  const share = (n) => pct(n / sg.previews);
+  return `<section class="panel stats-block"><h2 class="stats-title">Suggestions</h2>
+    <div class="stats-cards small">${card(sg.previews, sg.previews > 1 ? "extraits écoutés" : "extrait écouté", fmtD(sg.seconds))}
+      ${card(sg.kept, sg.kept > 1 ? "gardés" : "gardé", share(sg.kept))}${card(sg.dismissed, "pas pour toi", share(sg.dismissed))}</div>
+    <div class="stats-sub" style="margin-top:10px">${sg.later ? `${sg.later} mis de côté pour plus tard · ` : ""}Le temps des extraits ne compte pas dans ton temps d'écoute.</div></section>`;
 }
 
 function friendsStatsHTML() {

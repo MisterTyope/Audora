@@ -116,6 +116,25 @@ final class ListenLog {
         }
     }
 
+    /** Extrait ecoute dans les suggestions (compte a part : jamais dans le temps d'ecoute). */
+    static void recordSuggestion(Context context, JSONObject s) {
+        try {
+            double seconds = s.optDouble("seconds", 0);
+            if (seconds < 1) return;
+            long started = (long) (s.optDouble("started_at", System.currentTimeMillis() / 1000.0) * 1000);
+            JSONObject entry = new JSONObject()
+                    .put("uid", "tel-sug-" + started).put("track_id", JSONObject.NULL)
+                    .put("started_at", started / 1000.0).put("seconds", seconds).put("completed", seconds >= 29)
+                    .put("source", "suggest").put("choice", s.optString("choice", ""))
+                    .put("title", s.optString("title")).put("artist", s.optString("artist")).put("album", "").put("genre", "")
+                    .put("duration", s.optDouble("duration", 0)).put("device", "").put("bluetooth", false);
+            JSONArray pending = read(pendingFile(context));
+            pending.put(entry);
+            write(pendingFile(context), pending);
+        } catch (Exception ignored) {
+        }
+    }
+
     static JSONArray pending(Context context) {
         return read(pendingFile(context));
     }
@@ -155,7 +174,8 @@ final class ListenLog {
             for (int i = 0; i < pending.length(); i++) {
                 JSONObject p = pending.getJSONObject(i);
                 all.put(new JSONObject().put("t", p.optDouble("started_at")).put("s", p.optDouble("seconds"))
-                        .put("c", p.optBoolean("completed")).put("src", "phone").put("dev", p.optString("device"))
+                        .put("c", p.optBoolean("completed")).put("src", "suggest".equals(p.optString("source")) ? "phone-suggest" : "phone")
+                        .put("ch", p.optString("choice", "")).put("dev", p.optString("device"))
                         .put("bt", p.optBoolean("bluetooth")).put("tid", p.opt("track_id")).put("ti", p.optString("title"))
                         .put("ar", p.optString("artist")).put("al", p.optString("album")).put("g", p.optString("genre"))
                         .put("d", p.optDouble("duration")));

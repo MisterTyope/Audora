@@ -1266,6 +1266,9 @@ VIEWS.stats = () => {
     <div class="segmented stats-periods">${[["week", "7 j"], ["month", "30 j"], ["year", "Année"], ["all", "Tout"]].map(([id, label]) =>
       `<button class="${STATS.period === id ? "active" : ""}" data-action="stats-period" data-period="${id}">${label}</button>`).join("")}</div>`;
   if (!s.listens) {
+    if (s.downloadCount || s.suggestions.previews) html += `<div class="stats-cards">
+      ${card(s.downloadCount, s.downloadCount > 1 ? "téléchargements" : "téléchargement", s.suggestions.kept ? `dont ${s.suggestions.kept} suggérés` : "")}
+      ${card(s.suggestions.previews, "extraits suggérés", s.suggestions.previews ? `${s.suggestions.kept} gardés · ${fmtD(s.suggestions.seconds)}` : "")}</div>`;
     return html + `<div class="soc-card"><div class="row-title">Pas encore d'écoute sur cette période</div>
       <div class="row-sub">Audora note tes écoutes depuis la version 1.5.5 : écoute de la musique et reviens ici.</div></div>`;
   }
@@ -1273,7 +1276,9 @@ VIEWS.stats = () => {
     ${card(fmtD(s.seconds), "de musique", `${fmtD(s.perDay)} par jour`)}
     ${card(s.listens, s.listens > 1 ? "écoutes" : "écoute", `${pct(s.completedRate)} jusqu'au bout`)}
     ${card(s.activeDays, "jours d'écoute", `record : ${s.streak} d'affilée`)}
-    ${card(s.topArtists[0]?.name || "—", "artiste n° 1", s.topArtists[0] ? fmtD(s.topArtists[0].seconds) : "")}</div>`;
+    ${card(s.topArtists[0]?.name || "—", "artiste n° 1", s.topArtists[0] ? fmtD(s.topArtists[0].seconds) : "")}
+    ${card(s.downloadCount, s.downloadCount > 1 ? "téléchargements" : "téléchargement", s.suggestions.kept ? `dont ${s.suggestions.kept} suggérés` : "")}
+    ${card(s.suggestions.previews, "extraits suggérés", s.suggestions.previews ? `${s.suggestions.kept} gardés · ${fmtD(s.suggestions.seconds)}` : "à part du temps d'écoute")}</div>`;
   html += section("Titres les plus écoutés", rank(s.topTracks, (t) => [t.title, t.artist, `${t.count}×`], (t) => t.tid));
   html += section("Artistes", rank(s.topArtists, (a) => [a.name, "", fmtD(a.seconds)]));
   html += section("Genres", s.genres.slice(0, 6).map((g) => `<div class="stats-hbar"><span>${esc(g.name)}</span><i><b style="width:${Math.round(g.share * 100)}%"></b></i><small>${pct(g.share)}</small></div>`).join(""));
@@ -1508,6 +1513,7 @@ async function moreCards() {
 }
 
 function closeDeck() {
+  logCardPreview(null);
   previewAudio.pause();
   previewAudio.removeAttribute("src");
   const root = $("#deck");
@@ -1549,8 +1555,26 @@ function drawDeck() {
   if (s) { swipe($("#deck-card")); playCard(s); } else { previewAudio.pause(); }
 }
 
-function playCard(s) {
+/** Statistiques : l'extrait de la carte qui s'en va (temps ecoute et choix), compte a part. */
+function logCardPreview(choice) {
+  const d = SUG.deck, s = d?.listening;
+  if (!s) return;
+  d.listening = null;
+  const seconds = previewAudio.getAttribute("src") ? previewAudio.currentTime : 0;
+  if (seconds >= 1 && A.logSuggestion) A.logSuggestion(JSON.stringify({ title: s.title, artist: s.artist, duration: s.duration,
+    started_at: d.listenStart, seconds: Math.round(seconds * 10) / 10, choice }));
+}
+
+/** Les liens d'extraits Deezer expirent (une vingtaine de minutes) : on en redemande un au besoin. */
+const previewExpired = (url) => { const m = /exp=(\d+)/.exec(url || ""); return !url || (m && +m[1] < Date.now() / 1000 + 60); };
+
+async function playCard(s) {
   previewAudio.pause();
+  if (SUG.deck) Object.assign(SUG.deck, { listening: s, listenStart: Date.now() / 1000 });
+  if (previewExpired(s.preview) && A.suggestPreview) {
+    s.preview = await native("suggestPreview", String(s.id || ""), s.artist, s.title).catch(() => "");
+    if (SUG.deck?.listening !== s) return;  // carte deja passee
+  }
   if (!s.preview) return;
   previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
   previewAudio.ontimeupdate = () => {
@@ -1588,6 +1612,7 @@ function swipe(card) {
 function decideCard(choice) {
   const d = SUG.deck, s = d?.items[d.index];
   if (!s) return;
+  logCardPreview(choice);
   $("#deck-card")?.classList.add(`out-${choice}`);
   if (choice === "yes") { d.kept++; if (A.suggestKeep) A.suggestKeep(s.artist, s.title); keepSuggestion(s); }
   else if (choice === "no") {

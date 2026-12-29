@@ -41,8 +41,19 @@
   }
 
   /** Les chiffres d'une periode. tracks (bibliotheque) sert aux telechargements par mois. */
+  const isSuggestion = (l) => String(l.src || "").endsWith("suggest");
+
+  /** Extraits des suggestions ecoutes (comptes a part, jamais dans le temps d'ecoute). */
+  function suggestionStats(listens, from, to) {
+    const inside = (listens || []).filter((l) => l && isSuggestion(l) && l.t >= from && l.t < to);
+    const count = (c) => inside.filter((l) => l.ch === c).length;
+    return { previews: inside.length, seconds: inside.reduce((x, l) => x + (l.s || 0), 0),
+      kept: count("yes"), dismissed: count("no"), later: count("later") };
+  }
+
   function compute(listens, { from = 0, to = Infinity, tracks = [], now = Date.now() / 1000 } = {}) {
-    const all = (listens || []).filter((l) => l && l.s > 0);
+    const suggestions = suggestionStats(listens, from, to);
+    const all = (listens || []).filter((l) => l && l.s > 0 && !isSuggestion(l));
     const inside = all.filter((l) => l.t >= from && l.t < to);
     const firstListen = new Map();  // premiere ecoute de chaque artiste, toutes periodes confondues
     for (const l of all) {
@@ -107,6 +118,7 @@
       discoveries: top(artists, 50).filter((a) => firstListen.get(a.name.toLowerCase()) >= from).slice(0, 5),
       downloads: [...downloads.entries()].sort().map(([key, count]) => ({ key, label: monthLabel(key), count })),
       downloadCount: [...downloads.values()].reduce((a, b) => a + b, 0),
+      suggestions,
       sources,
       devices: deviceList,
       bluetoothDevices: bluetooth.length,

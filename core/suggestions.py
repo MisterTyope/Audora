@@ -210,6 +210,7 @@ class Suggestions:
                     chosen, chosen_year = t, y
                     break
         return {
+            "id": chosen.get("id"),  # pour redemander l'extrait (ses liens expirent)
             "title": chosen["title"],
             "artist": artist_name,
             "album": (chosen.get("album") or {}).get("title") or "",
@@ -218,6 +219,17 @@ class Suggestions:
             "preview": chosen.get("preview") or "",
             "year": chosen_year,
         }
+
+    def fresh_preview(self, track_id=None, artist="", title=""):
+        """Nouveau lien d'extrait : ceux de Deezer expirent au bout d'une vingtaine de minutes."""
+        if track_id:
+            return self._get(f"https://api.deezer.com/track/{int(track_id)}").get("preview") or ""
+        found = self._call("search?limit=5&q=" + urllib.parse.quote(f"{artist} {title}")).get("data") or []
+        wanted = _title_key(title)
+        for t in found:  # meme titre (l'artiste credite peut differer : remix, featuring)
+            if same_track((t.get("artist") or {}).get("name"), t.get("title"), artist, title) or _title_key(t.get("title")) == wanted:
+                return t.get("preview") or ""
+        return (found[0].get("preview") or "") if found else ""
 
     @staticmethod
     def week_key(now=None):
@@ -230,7 +242,8 @@ class Suggestions:
         recupere ou refuse depuis)."""
         week = self.week_key(now)
         saved = self.data.get("weekly") or {}
-        if saved.get("week") != week or not saved.get("items"):
+        old_format = any(not x.get("id") for x in saved.get("items") or [])  # sans id : extraits impossibles a renouveler
+        if saved.get("week") != week or not saved.get("items") or old_format:
             lists = []
             for artist in seeds[:4]:
                 try:

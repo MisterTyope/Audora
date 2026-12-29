@@ -68,6 +68,7 @@ function showDeckRoot() {
 }
 
 function closeDeck() {
+  logCardPreview(null);
   stopDeckPreview();
   const root = $("#deck");
   if (root) root.hidden = true;
@@ -120,8 +121,28 @@ function renderDeck() {
   }
 }
 
-function playDeckPreview(s) {
+/** Statistiques : l'extrait de la carte qui s'en va (temps ecoute et choix), compte a part. */
+function logCardPreview(choice) {
+  const d = DISCOVER.deck;
+  const s = d?.listening;
+  if (!s) return;
+  d.listening = null;
+  const seconds = previewAudio.getAttribute("src") ? previewAudio.currentTime : 0;
+  if (seconds < 1) return;
+  api("log_listen", { track_id: null, title: s.title, artist: s.artist, duration: s.duration, started_at: d.listenStart,
+    seconds: Math.round(seconds * 10) / 10, completed: seconds >= 29, source: "suggest", choice }).catch(() => {});
+}
+
+/** Les liens d'extraits Deezer expirent (une vingtaine de minutes) : on en redemande un au besoin. */
+const previewExpired = (url) => { const m = /exp=(\d+)/.exec(url || ""); return !url || (m && +m[1] < Date.now() / 1000 + 60); };
+
+async function playDeckPreview(s) {
   stopDeckPreview();
+  if (DISCOVER.deck) Object.assign(DISCOVER.deck, { listening: s, listenStart: Date.now() / 1000 });
+  if (previewExpired(s.preview)) {
+    s.preview = await api("suggestion_preview", s.id || null, s.artist, s.title).catch(() => "");
+    if (DISCOVER.deck?.listening !== s) return;  // carte deja passee
+  }
   if (!s.preview) return;
   previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
   previewAudio.volume = media.volume;
@@ -174,6 +195,7 @@ function decide(choice) {
   const d = DISCOVER.deck;
   const s = d?.items[d.index];
   if (!s) return;
+  logCardPreview(choice);
   const card = $("#deck-card");
   if (card) card.classList.add(`out-${choice}`);
   if (choice === "yes") {

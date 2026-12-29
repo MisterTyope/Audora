@@ -613,6 +613,12 @@ class Api:
             journal.log.info("Mix de la semaine impossible : %s", exc)
             return {"week": "", "items": [], "seeds": []}
 
+    def suggestion_preview(self, track_id=None, artist="", title=""):
+        try:
+            return self._app.suggestions.fresh_preview(track_id, str(artist), str(title))
+        except Exception:
+            return ""
+
     def suggestion_dismiss(self, artist, title):
         self._app.suggestions.dismiss(str(artist), str(title))
 
@@ -656,7 +662,7 @@ class Api:
             entry.update(device=output["name"], bluetooth=output["bluetooth"])
         tid = entry.get("track_id")
         entry["track_id"] = int(tid) if isinstance(tid, (int, float)) or (isinstance(tid, str) and tid.isdigit()) else None
-        entry["source"] = "pc"
+        entry["source"] = "pc-suggest" if entry.get("source") == "suggest" else "pc"
         self._app.library.log_listen(entry)
 
     def get_listens(self):

@@ -252,10 +252,27 @@ final class Suggestions {
             }
         }
         JSONObject album = chosen.optJSONObject("album");
-        return new JSONObject().put("title", chosen.optString("title")).put("artist", artistName)
+        return new JSONObject().put("id", chosen.optLong("id")).put("title", chosen.optString("title")).put("artist", artistName)
                 .put("album", album == null ? "" : album.optString("title")).put("duration", chosen.optInt("duration"))
                 .put("cover", album == null ? "" : album.optString("cover_medium")).put("preview", chosen.optString("preview"))
                 .put("year", chosenYear == null ? JSONObject.NULL : chosenYear);
+    }
+
+    /** Nouveau lien d'extrait : ceux de Deezer expirent au bout d'une vingtaine de minutes. */
+    static String freshPreview(long trackId, String artist, String title) {
+        try {
+            if (trackId > 0) return call("track/" + trackId).optString("preview");
+            JSONArray found = call("search?limit=5&q=" + q(artist + " " + title)).optJSONArray("data");
+            for (int i = 0; found != null && i < found.length(); i++) {
+                JSONObject t = found.getJSONObject(i);
+                JSONObject a = t.optJSONObject("artist");
+                if (sameTrack(a == null ? "" : a.optString("name"), t.optString("title"), artist, title)
+                        || titleKey(t.optString("title")).equals(titleKey(title))) return t.optString("preview");
+            }
+            if (found != null && found.length() > 0) return found.getJSONObject(0).optString("preview");
+        } catch (Exception ignored) {
+        }
+        return "";
     }
 
     /** Lundi de la semaine en cours : le mix change chaque lundi. */
@@ -273,7 +290,10 @@ final class Suggestions {
         String week = weekKey();
         Object saved = lib.opt("suggest_weekly");
         JSONObject mix = saved instanceof JSONObject ? (JSONObject) saved : null;
-        if (mix == null || !week.equals(mix.optString("week")) || mix.optJSONArray("items") == null || mix.optJSONArray("items").length() == 0) {
+        boolean oldFormat = false;  // sans id : extraits impossibles a renouveler
+        JSONArray savedItems = mix == null ? null : mix.optJSONArray("items");
+        for (int i = 0; savedItems != null && i < savedItems.length(); i++) oldFormat |= savedItems.optJSONObject(i).optLong("id") == 0;
+        if (mix == null || !week.equals(mix.optString("week")) || savedItems == null || savedItems.length() == 0 || oldFormat) {
             List<JSONArray> lists = new ArrayList<>();
             for (int i = 0; i < Math.min(4, seeds.length()); i++) {
                 try {

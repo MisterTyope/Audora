@@ -160,6 +160,11 @@ class Library:
         if "cover_checked" not in columns:
             self._db.execute("ALTER TABLE tracks ADD COLUMN cover_checked REAL")
             self._db.commit()
+        # Statistiques : choix fait sur un extrait de suggestion (garde / pas interesse / plus tard).
+        listen_columns = {r[1] for r in self._db.execute("PRAGMA table_info(listens)")}
+        if "choice" not in listen_columns:
+            self._db.execute("ALTER TABLE listens ADD COLUMN choice TEXT")
+            self._db.commit()
         # Volume egalise : volume mesure (LUFS) et pic (dBFS) de chaque titre, voir loudness.py.
         if "loudness" not in columns:
             self._db.execute("ALTER TABLE tracks ADD COLUMN loudness REAL")
@@ -574,9 +579,12 @@ class Library:
 
     def log_listen(self, entry):
         """Ajoute une ecoute. entry : track_id (ou titre/artiste pour un titre hors bibliotheque),
-        started_at, seconds, completed, source, device, bluetooth, uid (evite les doublons)."""
+        started_at, seconds, completed, source, device, bluetooth, uid (evite les doublons).
+        Extrait d'une suggestion : source "pc-suggest" / "phone-suggest" et choice (yes/no/later),
+        compte a part (jamais dans le temps d'ecoute)."""
         seconds = float(entry.get("seconds") or 0)
-        if seconds < self.MIN_LISTEN:
+        suggestion = str(entry.get("source") or "").endswith("suggest")
+        if seconds < (1 if suggestion else self.MIN_LISTEN):
             return None
         track = None
         if entry.get("track_id") is not None:
@@ -590,12 +598,13 @@ class Library:
         with self._lock:
             cur = self._db.execute(
                 "INSERT OR IGNORE INTO listens (uid, track_id, started_at, seconds, completed, source, device, bluetooth, "
-                "title, artist, album, genre, duration) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "title, artist, album, genre, duration, choice) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (uid, entry.get("track_id") if track else None, started, round(min(seconds, 6 * 3600), 1),
-                 1 if entry.get("completed") else 0, str(entry.get("source") or "pc")[:10],
+                 1 if entry.get("completed") else 0, str(entry.get("source") or "pc")[:16],
                  (str(entry.get("device") or "")[:80] or None), 1 if entry.get("bluetooth") else 0,
                  text("title"), text("artist"), text("album"), text("genre", 40),
-                 float(track.get("duration") or entry.get("duration") or 0) or None))
+                 float(track.get("duration") or entry.get("duration") or 0) or None,
+                 entry.get("choice") if entry.get("choice") in ("yes", "no", "later") else None))
             self._db.commit()
             return cur.lastrowid if cur.rowcount else None
 
@@ -603,7 +612,7 @@ class Library:
         """Ecoutes (format court, pour les statistiques du PC et du telephone)."""
         return [{"id": r["id"], "t": r["started_at"], "s": r["seconds"], "c": bool(r["completed"]), "src": r["source"],
                  "dev": r["device"], "bt": bool(r["bluetooth"]), "tid": r["track_id"], "ti": r["title"], "ar": r["artist"],
-                 "al": r["album"], "g": r["genre"], "d": r["duration"]}
+                 "al": r["album"], "g": r["genre"], "d": r["duration"], "ch": r["choice"]}
                 for r in self._all("SELECT * FROM listens WHERE id > ? ORDER BY id", (int(after_id),))]
 
     # --- Telephone ---

@@ -422,7 +422,7 @@ class PhoneSync:
         for entry in payload.get("listens") or []:  # ecoutes faites sur le telephone (statistiques)
             if isinstance(entry, dict):
                 tid = entry.get("track_id")
-                self._library.log_listen({**entry, "source": "phone",
+                self._library.log_listen({**entry, "source": "phone-suggest" if entry.get("source") == "suggest" else "phone",
                                           "track_id": tid if isinstance(tid, int) and tid > 0 else None})
         plays = payload.get("plays") or {}
         for track_id, count in plays.items():

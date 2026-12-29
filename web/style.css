@@ -713,7 +713,7 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .stats-head .btn svg.ico { width: 18px; height: 18px; }
 .stats-periods { margin-bottom: 22px; }
 .stats-empty { padding: 18px 20px; margin-bottom: 18px; }
-.stats-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.stats-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .stats-cards.small { grid-template-columns: repeat(3, 1fr); margin: 0; }
 .stats-card { padding: 16px 18px; min-width: 0; }
 .stats-value { font: 800 30px/1.1 var(--font-display); letter-spacing: -.02em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
