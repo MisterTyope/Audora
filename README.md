@@ -41,6 +41,13 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
   l'entendent au même moment, avec des réactions 🔥 😂 😍 en direct.
 - Sur PC comme sur téléphone, entre les deux, avec notifications instantanées sur le téléphone.
 
+### Tes statistiques
+- **Temps d'écoute**, titres, artistes, albums et genres préférés, sur 7 jours, 30 jours, l'année ou depuis toujours.
+- **Tes habitudes** : heures et jours préférés, séries de jours d'écoute, découvertes, téléchargements par mois.
+- **Où tu écoutes** : PC ou téléphone, et sur quelles enceintes ou casques Bluetooth.
+- **Ton récap de l'année** en story, du 1er décembre à fin janvier, avec une carte image à partager.
+- Les mêmes chiffres sur le PC et le téléphone ; tout est calculé chez toi, rien ne part sur internet.
+
 ### Et aussi
 - **Mises à jour automatiques**, installées quand tu n'utilises pas Audora (désactivable).
 - **Déplacer** le dossier des musiques ou des vidéos ailleurs, même sur un autre disque :

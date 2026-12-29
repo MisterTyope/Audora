@@ -86,6 +86,33 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private int pendingSeek = 0;
     private Bitmap currentArt;
 
+    // Statistiques : ecoute en cours (temps vraiment joue, pas la position : avancer ne compte pas).
+    private JSONObject listenTrack;
+    private long listenStart, listenMs, playingSince;
+
+    private void beginListen(JSONObject track) {
+        flushListen(false);
+        listenTrack = track;
+        listenStart = System.currentTimeMillis();
+        listenMs = 0;
+        playingSince = isPlaying() ? listenStart : 0;
+    }
+
+    private void listenPaused() {
+        if (playingSince > 0) listenMs += System.currentTimeMillis() - playingSince;
+        playingSince = 0;
+    }
+
+    private void flushListen(boolean completed) {
+        listenPaused();
+        JSONObject track = listenTrack;
+        listenTrack = null;
+        if (track == null) return;
+        double seconds = listenMs / 1000.0;
+        double duration = track.optDouble("duration", 0);
+        ListenLog.record(this, track, listenStart, seconds, completed || (duration > 0 && seconds >= 0.9 * duration));
+    }
+
     // Seance d'ecoute, invite : l'hote choisit, on suit (voir GuestPlayer / Social).
     private boolean guest = false;
     private boolean guestPaused = false;
@@ -217,6 +244,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
     @Override
     public void onDestroy() {
+        flushListen(false);
         releaseEnhancer(enhancer);
         releaseEnhancer(nextEnhancer);
         releaseEnhancer(virtualizer);
@@ -310,6 +338,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
 
     /** Plus rien a lire (toutes les musiques supprimees) : on arrete tout. */
     private void clear() {
+        flushListen(false);
         cancelCrossfade();
         sleepAt = 0;
         sleepEndOfTrack = false;
@@ -465,6 +494,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             return;
         }
         String source = track.has("url") ? track.optString("url") : Library.get(this).audioFile(track).getPath();
+        beginListen(track);
         cancelCrossfade();
         releaseEnhancer(enhancer);
         enhancer = null;
@@ -595,6 +625,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     }
 
     private void onTrackCompleted() {
+        flushListen(true);
+        beginListen(currentTrack());  // repetition du titre : nouvelle ecoute
         if (guest) {  // seance : on attend le titre suivant choisi par l'hote
             pause();
             return;
@@ -715,6 +747,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             updateSessionMetadata(track);
             Library.get(this).recordPlay(track.optInt("id"));
         }
+        beginListen(track);
+        playingSince = System.currentTimeMillis();
         saveQueue();
         publish();
     }
@@ -760,6 +794,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         if (!prepared) { playWhenReady = true; return; }
         if (!requestFocus()) return;
         player.start();
+        if (playingSince == 0) playingSince = System.currentTimeMillis();
         goForeground();
         handler.removeCallbacks(ticker);
         handler.post(ticker);
@@ -769,6 +804,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     private void pause() {
         cancelCrossfade();
         if (player != null && prepared && player.isPlaying()) player.pause();
+        listenPaused();
         playWhenReady = false;
         saveQueue();
         leaveForeground();
@@ -784,6 +820,7 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         if (auto && "one".equals(repeat) && player != null) {
             player.seekTo(0);
             player.start();
+            playingSince = System.currentTimeMillis();
             return;
         }
         if (index < queue.size() - 1) {

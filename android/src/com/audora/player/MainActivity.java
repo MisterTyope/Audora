@@ -283,6 +283,27 @@ public class MainActivity extends Activity implements PlayerService.Listener {
         updateEvent("browser", null);
     }
 
+    private Uri saveToPictures(byte[] png, String name) throws Exception {
+        android.content.ContentResolver resolver = getContentResolver();
+        if (Build.VERSION.SDK_INT >= 29) {
+            android.content.ContentValues values = new android.content.ContentValues();
+            values.put(android.provider.MediaStore.Images.Media.DISPLAY_NAME, name);
+            values.put(android.provider.MediaStore.Images.Media.MIME_TYPE, "image/png");
+            values.put(android.provider.MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Audora");
+            Uri uri = resolver.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values);
+            if (uri == null) throw new Exception("stockage indisponible");
+            try (java.io.OutputStream out = resolver.openOutputStream(uri)) {
+                out.write(png);
+            }
+            return uri;
+        }
+        // Android 8 et 9 : ancienne methode (autorisation de stockage, deja demandee pour les sonneries).
+        android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(png, 0, png.length);
+        String url = android.provider.MediaStore.Images.Media.insertImage(resolver, bitmap, name, "Récap Audora");
+        if (url == null) throw new Exception("autorise le stockage dans les réglages d'Android");
+        return Uri.parse(url);
+    }
+
     void emit(String event, String json) {
         runOnUiThread(() -> web.evaluateJavascript(
                 "window.onNative && window.onNative(" + JSONObject.quote(event) + "," + json + ")", null));
@@ -606,6 +627,31 @@ public class MainActivity extends Activity implements PlayerService.Listener {
             } catch (Exception e) {
                 return 0;
             }
+        }
+
+        /** Journal des ecoutes (PC et telephone), pour les statistiques. */
+        @JavascriptInterface
+        public String listens() {
+            return ListenLog.forStats(MainActivity.this);
+        }
+
+        /** Carte du recap : enregistree dans Images/Audora puis proposee au partage (WhatsApp, Instagram...). */
+        @JavascriptInterface
+        public void shareImage(String dataUrl, String name) {
+            new Thread(() -> {
+                try {
+                    byte[] png = java.util.Base64.getDecoder().decode(dataUrl.substring(dataUrl.indexOf(',') + 1));
+                    Uri uri = saveToPictures(png, name);
+                    Intent send = new Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    runOnUiThread(() -> startActivity(Intent.createChooser(send, "Partager mon récap")));
+                } catch (Exception e) {
+                    try {
+                        emit("toast", new JSONObject().put("message", "Image impossible à enregistrer : " + e.getMessage()).toString());
+                    } catch (Exception ignored) {
+                    }
+                }
+            }).start();
         }
 
         /** Nouvelle version de l'appli disponible ({"version_name", ...}), ou "" si a jour. */

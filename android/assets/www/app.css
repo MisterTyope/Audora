@@ -283,3 +283,71 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 @keyframes emoji-rise { 0% { transform: translateY(20px) scale(.6); opacity: 0; } 15% { transform: translateY(0) scale(1.1); opacity: 1; }
   100% { transform: translateY(-240px) scale(1); opacity: 0; } }
 .share-item .yt-thumb .cover { width: 100%; height: auto; aspect-ratio: 16 / 9; border-radius: 8px; }
+
+/* ---------- Statistiques ---------- */
+.stats-entry { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px; margin-bottom: 16px; border-radius: 14px;
+  background: var(--raise); text-align: left; color: var(--text); }
+.stats-entry svg.ico { width: 26px; height: 26px; color: var(--accent); flex: none; }
+.stats-entry b { display: block; font-size: 15px; }
+.stats-entry small { color: var(--text-3); font-size: 12px; }
+.stats-periods { display: grid; grid-template-columns: repeat(4, 1fr); margin-bottom: 14px; }
+.stats-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.stats-card { background: var(--raise); border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.stats-value { font-size: 22px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-label { font-size: 12px; font-weight: 700; color: var(--text-2); }
+.stats-rank { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.stats-rank li { display: grid; grid-template-columns: 20px 40px minmax(0, 1fr) auto; gap: 10px; align-items: center; }
+.stats-rank .cover { width: 40px; height: 40px; }
+.stats-rank b { font-size: 12px; color: var(--text-2); }
+.stats-pos { font-weight: 800; color: var(--text-3); text-align: right; }
+.stats-rank li:first-child .stats-pos { color: var(--accent); }
+.stats-hbar { display: grid; grid-template-columns: 90px minmax(0, 1fr) 44px; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 8px; }
+.stats-hbar span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats-hbar i { height: 8px; border-radius: 4px; background: var(--raise); overflow: hidden; }
+.stats-hbar b { display: block; height: 100%; background: var(--accent); border-radius: 4px; }
+.stats-hbar small { text-align: right; color: var(--text-2); }
+.stats-bars { display: grid; gap: 2px; height: 90px; align-items: end; margin-bottom: 20px; }
+.stats-bar { position: relative; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; }
+.stats-bar span { display: block; min-height: 2px; border-radius: 3px 3px 0 0; background: var(--raise); }
+.stats-bar.top span { background: var(--accent); }
+.stats-bar small { position: absolute; bottom: -17px; left: 0; font-size: 10px; color: var(--text-3); white-space: nowrap; }
+.stats-split { display: flex; height: 12px; border-radius: 6px; overflow: hidden; gap: 2px; }
+.stats-split span:first-child { background: var(--accent); }
+.stats-split span:last-child { background: #7aa2f7; }
+.stats-legend { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-2); margin: 6px 0; }
+.stats-device { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; align-items: center; font-size: 13px; padding: 4px 0; }
+.stats-device svg.ico { width: 16px; height: 16px; color: var(--text-3); }
+.stats-device span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.recap-banner { border: 1px solid var(--accent); }
+
+/* ---------- Recap en story (plein ecran) ---------- */
+.story { position: fixed; inset: 0; z-index: 60; color: #fff;
+  background: linear-gradient(160deg, var(--accent), color-mix(in srgb, var(--accent) 25%, var(--bg)) 45%, var(--bg)); }
+.story[hidden] { display: none; }
+.story-progress { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; gap: 4px; z-index: 3; }
+.story-progress span { flex: 1; height: 3px; border-radius: 2px; background: rgb(255 255 255 / .3); overflow: hidden; }
+.story-progress span.done i, .story-progress span.now i { display: block; height: 100%; background: #fff; }
+.story-progress span.now i { width: 0; animation: story-fill linear forwards; }
+.story-progress span.done i { width: 100%; }
+@keyframes story-fill { to { width: 100%; } }
+.story-close { position: absolute; top: calc(22px + env(safe-area-inset-top)); right: 8px; z-index: 4; color: #fff; }
+.story-slide { position: absolute; inset: 0; padding: 80px 26px 40px; display: flex; flex-direction: column; justify-content: center; animation: story-in .5s ease both; }
+@keyframes story-in { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+.story-kicker { font-size: 13px; font-weight: 700; opacity: .85; margin-bottom: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.story-big { font-size: 60px; font-weight: 800; line-height: 1.02; letter-spacing: -.03em; margin: 0 0 14px; }
+.story-mid { font-size: 38px; font-weight: 800; line-height: 1.05; margin: 0 0 12px; overflow-wrap: anywhere; }
+.story-slide p { font-size: 17px; line-height: 1.45; opacity: .9; margin: 0; }
+.story-cover { width: 64%; aspect-ratio: 1; border-radius: 16px; overflow: hidden; margin-bottom: 22px; box-shadow: 0 16px 40px rgb(0 0 0 / .4); }
+.story-cover:empty { display: none; }
+.story-cover img { width: 100%; height: 100%; object-fit: cover; }
+.story-top { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.story-top li { display: grid; grid-template-columns: 22px 52px minmax(0, 1fr); gap: 12px; align-items: center; }
+.story-top li > span { font-size: 20px; font-weight: 800; }
+.story-top img { width: 52px; height: 52px; border-radius: 8px; object-fit: cover; }
+.story-top b { display: block; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.story-top small { opacity: .8; font-size: 13px; }
+.story-slide canvas { width: 66%; align-self: center; border-radius: 12px; box-shadow: 0 16px 40px rgb(0 0 0 / .45); }
+.story-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; position: relative; z-index: 3; }
+.story-nav { position: absolute; top: 70px; bottom: 0; width: 35%; z-index: 2; }
+.story-nav.prev { left: 0; }
+.story-nav.next { right: 0; width: 65%; }

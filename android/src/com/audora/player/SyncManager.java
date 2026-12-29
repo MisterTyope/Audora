@@ -415,13 +415,19 @@ public class SyncManager {
 
         // 2) Ecoutes, titres retires et playlists modifiees depuis le telephone.
         JSONObject report = lib.pendingReport();
+        JSONArray listens = ListenLog.pending(context);  // statistiques : ecoutes faites sur le telephone
+        report.put("listens", listens);
         report.put("social", Social.get(context).exportForPc());  // amis ajoutes sur le telephone
         request(host, port, "POST", "/sync/report", token, report);
         lib.clearPendingReport();
 
         // 3) Ce que le telephone doit avoir.
         listener.onProgress("Préparation…", 0, 0);
-        JSONObject manifest = request(host, port, "GET", "/sync/manifest", token, null);
+        JSONObject manifest = request(host, port, "GET", "/sync/manifest?listens_after=" + ListenLog.cursor(context), token, null);
+        if (manifest.has("listens")) {  // PC a jour : il a garde nos ecoutes et renvoie tout le journal
+            ListenLog.sent(context, listens.length());
+            ListenLog.addFromPc(context, manifest.optJSONArray("listens"));
+        }
         JSONArray wanted = manifest.getJSONArray("tracks");
         Social.get(context).mergeFromPc(manifest.optJSONObject("social"));  // memes amis que le PC
 

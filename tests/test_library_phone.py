@@ -135,3 +135,24 @@ def test_journal_des_ecoutes(library, tmp_path):
     # Titre supprime : l'ecoute reste dans les statistiques.
     library._exec("DELETE FROM tracks WHERE id = ?", (tid,))
     assert library.listens()[0]["ti"] == "Sous le vent"
+
+
+def test_ecoutes_du_telephone_remontent_et_redescendent(library, fake_config, tmp_path):
+    """Synchro : le PC garde les ecoutes du telephone, puis renvoie tout le journal (memes stats partout)."""
+    from core import phone
+    tid = add_track(library, tmp_path, "Titre.mp3", artist="Garou", title="Sous le vent")
+    library.log_listen({"track_id": tid, "started_at": 1000, "seconds": 120})  # ecoute sur le PC
+    ps = phone.PhoneSync(library, fake_config, lambda *a: None)
+    device = {"id": "tel"}
+    ps.touch_device = lambda device_id: None
+    report = {"listens": [
+        {"uid": "tel-2000-1", "track_id": tid, "started_at": 2000, "seconds": 90, "device": "JBL Flip 6", "bluetooth": True},
+        {"uid": "tel-3000--4", "track_id": None, "started_at": 3000, "seconds": 60, "title": "Provisoire", "artist": "X"},
+    ]}
+    ps.report(device, report)
+    ps.report(device, report)  # synchro recommencee : pas de doublon
+    manifest = ps.manifest(listens_after=0)
+    assert [(l["src"], l["ti"], l["bt"]) for l in manifest["listens"]] == [
+        ("pc", "Sous le vent", False), ("phone", "Sous le vent", True), ("phone", "Provisoire", False)]
+    assert ps.manifest(listens_after=manifest["listens"][-1]["id"])["listens"] == []
+    assert "listens" not in ps.manifest()  # ancien telephone : rien de plus a envoyer

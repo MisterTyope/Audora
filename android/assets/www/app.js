@@ -293,7 +293,7 @@ VIEWS.home = () => {
   const recent = all.slice(0, 12);
   const rk = register("recent", recent);
   const ar = artists().sort((a, b) => b.tracks.length - a.tracks.length).slice(0, 10);
-  let html = pageHead("Audora", `${plural(all.length, "titre")} sur ce téléphone`) + bannersHTML() + `
+  let html = pageHead("Audora", `${plural(all.length, "titre")} sur ce téléphone`) + bannersHTML() + statsEntryHTML() + `
     <div class="resume">${coverHTML(hero)}
       <div style="min-width:0"><div class="resume-label">${played.length ? "Reprendre l'écoute" : "Dernier ajout"}</div>
         <div class="resume-title">${esc(hero.title)}</div><div class="muted">${esc(hero.artist)}</div>
@@ -1222,8 +1222,215 @@ const socialActions = {
   },
 };
 
+// ---------- Statistiques et récap de l'année (calculs partagés : shared/stats.js) ----------
+
+Object.assign(ICONS, {
+  chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  bluetooth: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
+  sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/>',
+  speaker: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/>',
+});
+
+const ST = window.AudoraStats;
+const STATS = { period: "month" };
+const SMONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const statsListens = () => { try { return JSON.parse(A.listens ? A.listens() : "[]"); } catch { return []; } };
+const pct = (x) => `${Math.round(x * 100)} %`;
+const fmtD = (s) => ST.formatDuration(s);
+
+/** Carte "Statistiques" + bandeau du récap (1er décembre - 31 janvier), sur l'Accueil. */
+function statsEntryHTML() {
+  const year = ST.recapYear();
+  let html = "";
+  if (year && !S.recapBannerHidden) {
+    html += `<div class="banner recap-banner"><div><strong>Ton récap ${year} est prêt ✨</strong><div class="hint">Ce que tu as le plus écouté cette année.</div></div>
+      <button class="btn primary" data-action="open-recap" data-year="${year}">Voir</button></div>`;
+  }
+  return html + `<button class="stats-entry" data-action="tab" data-view="stats">${icon("chart")}<span><b>Tes statistiques</b><small>Ce que tu écoutes, quand et comment</small></span></button>`;
+}
+
+VIEWS.stats = () => {
+  const listens = statsListens();
+  const s = ST.compute(listens, { ...ST.periodRange(STATS.period), tracks: S.lib.tracks });
+  const year = ST.recapYear() || new Date().getFullYear() - 1;
+  let html = `${backButton()}<div class="page-head"><div><h1 class="title">Statistiques</h1><p class="sub">Calculées sur ton téléphone${S.lib.pc ? ", avec tes écoutes du PC" : ""}</p></div></div>
+    <button class="btn primary block" data-action="open-recap" data-year="${year}" style="margin-bottom:14px">${icon("sparkle")}Ton récap ${year}</button>
+    <div class="segmented stats-periods">${[["week", "7 j"], ["month", "30 j"], ["year", "Année"], ["all", "Tout"]].map(([id, label]) =>
+      `<button class="${STATS.period === id ? "active" : ""}" data-action="stats-period" data-period="${id}">${label}</button>`).join("")}</div>`;
+  if (!s.listens) {
+    return html + `<div class="soc-card"><div class="row-title">Pas encore d'écoute sur cette période</div>
+      <div class="row-sub">Audora note tes écoutes depuis la version 1.5.5 : écoute de la musique et reviens ici.</div></div>`;
+  }
+  html += `<div class="stats-cards">
+    ${card(fmtD(s.seconds), "de musique", `${fmtD(s.perDay)} par jour`)}
+    ${card(s.listens, s.listens > 1 ? "écoutes" : "écoute", `${pct(s.completedRate)} jusqu'au bout`)}
+    ${card(s.activeDays, "jours d'écoute", `record : ${s.streak} d'affilée`)}
+    ${card(s.topArtists[0]?.name || "—", "artiste n° 1", s.topArtists[0] ? fmtD(s.topArtists[0].seconds) : "")}</div>`;
+  html += section("Titres les plus écoutés", rank(s.topTracks, (t) => [t.title, t.artist, `${t.count}×`], (t) => t.tid));
+  html += section("Artistes", rank(s.topArtists, (a) => [a.name, "", fmtD(a.seconds)]));
+  html += section("Genres", s.genres.slice(0, 6).map((g) => `<div class="stats-hbar"><span>${esc(g.name)}</span><i><b style="width:${Math.round(g.share * 100)}%"></b></i><small>${pct(g.share)}</small></div>`).join(""));
+  html += section(`Tes heures${s.favoriteHour != null ? ` · surtout vers ${s.favoriteHour} h` : ""}`, bars(s.hours, (i) => (i % 6 === 0 ? `${i}h` : "")));
+  html += section(`Tes jours${s.favoriteWeekday ? ` · surtout le ${s.favoriteWeekday}` : ""}`, bars(s.weekdays, (i) => ST.WEEKDAYS[i].slice(0, 3)));
+  const total = s.sources.pc + s.sources.phone || 1;
+  html += section("Où tu écoutes", `<div class="stats-split"><span style="flex:${s.sources.phone || 0.001}"></span><span style="flex:${s.sources.pc || 0.001}"></span></div>
+    <div class="stats-legend"><span>Téléphone <b>${pct(s.sources.phone / total)}</b></span><span>PC <b>${pct(s.sources.pc / total)}</b></span></div>
+    <p class="hint">${s.bluetoothDevices ? `${s.bluetoothDevices} appareil${s.bluetoothDevices > 1 ? "s" : ""} Bluetooth${s.topBluetooth ? `, surtout ${esc(s.topBluetooth.name)} (${pct(s.topBluetooth.share)})` : ""}` : "Aucun appareil Bluetooth sur cette période"}</p>
+    ${s.devices.slice(0, 5).map((d) => `<div class="stats-device">${icon(d.bluetooth ? "bluetooth" : "speaker")}<span>${esc(d.name)}</span><b>${fmtD(d.seconds)}</b></div>`).join("")}`);
+  if (s.discoveries.length) html += section("Découvertes", rank(s.discoveries, (a) => [a.name, "", fmtD(a.seconds)]));
+  return html;
+};
+
+const card = (value, label, sub) => `<div class="stats-card"><div class="stats-value">${esc(String(value))}</div><div class="stats-label">${esc(label)}</div>${sub ? `<div class="hint">${esc(sub)}</div>` : ""}</div>`;
+const section = (title, body) => `<section class="settings-section"><h2>${esc(title)}</h2>${body || `<p class="hint">Rien pour le moment.</p>`}</section>`;
+
+function rank(items, parts, trackId = () => null) {
+  if (!items.length) return "";
+  return `<ol class="stats-rank">${items.slice(0, 8).map((it, i) => {
+    const [title, sub, value] = parts(it);
+    const t = trackId(it) != null ? S.byId.get(trackId(it)) : null;
+    return `<li><span class="stats-pos">${i + 1}</span>${t ? coverHTML(t) : "<span></span>"}<div style="min-width:0"><div class="row-title">${esc(title)}</div>${sub ? `<div class="row-sub">${esc(sub)}</div>` : ""}</div><b>${esc(value)}</b></li>`;
+  }).join("")}</ol>`;
+}
+
+function bars(values, label) {
+  const max = Math.max(1, ...values);
+  return `<div class="stats-bars" style="grid-template-columns:repeat(${values.length},1fr)">${values.map((v, i) =>
+    `<div class="stats-bar${v === max ? " top" : ""}"><span style="height:${Math.round((v / max) * 100)}%"></span><small>${label(i)}</small></div>`).join("")}</div>`;
+}
+
+// ---------- Récap de l'année, en story ----------
+
+const story = { slides: [], index: 0, timer: null, data: null };
+const SLIDE_MS = 6500;
+
+function openRecap(year) {
+  const r = ST.recap(statsListens(), S.lib.tracks, year);
+  story.data = r;
+  story.slides = recapSlides(r);
+  story.index = 0;
+  let root = $("#story");
+  if (!root) {
+    root = document.createElement("div");
+    root.id = "story";
+    root.className = "story";
+    document.body.appendChild(root);
+  }
+  root.hidden = false;
+  showSlide();
+}
+
+function closeRecap() {
+  clearTimeout(story.timer);
+  const root = $("#story");
+  if (root) root.hidden = true;
+}
+
+function recapSlides(r) {
+  const coverOf = (t) => { const x = t && t.tid != null ? S.byId.get(t.tid) : null; return x?.cover ? `<img src="/cover/${x.id}?v=${x.mtime || 0}" alt="">` : ""; };
+  const artistCover = (name) => { const x = S.lib.tracks.find((t) => t.artist === name && t.cover); return x ? `<img src="/cover/${x.id}?v=${x.mtime || 0}" alt="">` : ""; };
+  const named = (r.genres || []).filter((g) => g.name !== "Autres");
+  const slides = [`<div class="story-kicker">${r.mini ? "Ton mini-récap" : "Ton récap"}</div><h1 class="story-big">${r.year}<br>en musique</h1>
+    <p>${r.mini ? "Les statistiques détaillées arrivent cette année : voici déjà ce qu'Audora sait de ton année." : "Prêt ? Voici ton année."}</p>`];
+  if (r.mini) {
+    slides.push(`<div class="story-kicker">Tu as téléchargé</div><h1 class="story-big">${r.downloadCount}</h1><p>titres en ${r.year}${r.busiestMonth ? `, surtout en ${esc(r.busiestMonth.label.split(" ")[0])}` : ""}.</p>`);
+    if (r.plays) slides.push(`<div class="story-kicker">Tu as lancé</div><h1 class="story-big">${r.plays}</h1><p>écoutes au total, ${esc(r.comparison)}.</p>`);
+  } else {
+    slides.push(`<div class="story-kicker">Tu as écouté</div><h1 class="story-big">${Math.round(r.seconds / 60).toLocaleString("fr-FR")}</h1><p>minutes de musique, ${esc(r.comparison)}.</p>`);
+  }
+  if (named.length) slides.push(`<div class="story-kicker">Ton genre de l'année</div><h1 class="story-big">${esc(named[0].name)}</h1><p>${pct(named[0].share)} de ton écoute${named[1] ? `, devant ${esc(named[1].name)}` : ""}.</p>`);
+  if (r.topArtists?.length) slides.push(`<div class="story-cover">${artistCover(r.topArtists[0].name)}</div><div class="story-kicker">Ton artiste n° 1</div>
+    <h1 class="story-mid">${esc(r.topArtists[0].name)}</h1><p>${r.mini ? `${r.topArtists[0].count} écoutes` : fmtD(r.topArtists[0].seconds)} ensemble cette année.</p>`);
+  if (r.topTracks?.length) slides.push(`<div class="story-kicker">Tes titres de l'année</div><ol class="story-top">${r.topTracks.slice(0, 5).map((t, i) =>
+    `<li><span>${i + 1}</span>${coverOf(t)}<div><b>${esc(t.title)}</b><small>${esc(t.artist)}</small></div></li>`).join("")}</ol>`);
+  if (!r.mini && r.busiestMonth) slides.push(`<div class="story-kicker">Ton mois le plus musical</div><h1 class="story-mid">${esc(r.busiestMonth.label.split(" ")[0])}</h1>
+    <p>${fmtD(r.busiestMonth.seconds)} d'écoute${r.favoriteHour != null ? `, et ton heure préférée : ${r.favoriteHour} h` : ""}.</p>`);
+  if (!r.mini && r.discoveries?.length) slides.push(`<div class="story-kicker">Ta découverte de l'année</div><h1 class="story-mid">${esc(r.discoveries[0].name)}</h1><p>Tu ne l'écoutais pas avant : ${fmtD(r.discoveries[0].seconds)} ensemble cette année.</p>`);
+  if (!r.mini && r.topBluetooth) slides.push(`<div class="story-kicker">Ton fidèle compagnon</div><h1 class="story-mid">${esc(r.topBluetooth.name)}</h1><p>${pct(r.topBluetooth.share)} de ta musique est passée par lui${r.bluetoothDevices > 1 ? `, parmi ${r.bluetoothDevices} appareils Bluetooth` : ""}.</p>`);
+  if (r.profile) slides.push(`<div class="story-kicker">Ton profil d'auditeur</div><h1 class="story-mid">${esc(r.profile.name)}</h1><p>${esc(r.profile.text)}</p>`);
+  slides.push(`<div class="story-kicker">Ta carte ${r.year}</div><canvas id="recap-canvas" width="1080" height="1920"></canvas>
+    <div class="story-actions"><button class="btn primary" data-action="recap-share">${icon("send")}Partager</button><button class="btn" data-action="recap-close">Fermer</button></div>`);
+  return slides;
+}
+
+function showSlide() {
+  clearTimeout(story.timer);
+  const last = story.index === story.slides.length - 1;
+  $("#story").innerHTML = `<div class="story-progress">${story.slides.map((_, i) => `<span class="${i < story.index ? "done" : i === story.index ? "now" : ""}"><i style="animation-duration:${SLIDE_MS}ms"></i></span>`).join("")}</div>
+    <button class="story-close icon-btn" data-action="recap-close" aria-label="Fermer">${icon("close")}</button>
+    <div class="story-slide">${story.slides[story.index]}</div>
+    ${last ? "" : `<button class="story-nav prev" data-action="recap-prev" aria-label="Précédent"></button><button class="story-nav next" data-action="recap-next" aria-label="Suivant"></button>`}`;
+  if (last) drawRecapCard($("#recap-canvas"), story.data);
+  else story.timer = setTimeout(() => { story.index++; showSlide(); }, SLIDE_MS);
+}
+
+function loadImage(src) {
+  return new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => resolve(null); img.src = src; });
+}
+
+function fitText(ctx, text, width) {
+  text = String(text || "");
+  if (ctx.measureText(text).width <= width) return text;
+  while (text.length > 1 && ctx.measureText(`${text}…`).width > width) text = text.slice(0, -1);
+  return `${text}…`;
+}
+
+/** Carte au format story (1080 x 1920), la même que sur le PC. */
+async function drawRecapCard(canvas, r) {
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  const css = getComputedStyle(document.documentElement);
+  const accent = css.getPropertyValue("--accent").trim() || "#ffb547";
+  const bg = css.getPropertyValue("--bg").trim() || "#17121f";
+  const grad = ctx.createLinearGradient(0, 0, 1080, 1920);
+  grad.addColorStop(0, accent);
+  grad.addColorStop(0.45, bg);
+  grad.addColorStop(1, bg);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1080, 1920);
+  const font = (w, size) => `${w} ${size}px sans-serif`;
+  ctx.fillStyle = "#fff";
+  ctx.font = font(800, 64); ctx.fillText(`Mon année ${r.year}`, 80, 170);
+  ctx.font = font(600, 40); ctx.globalAlpha = 0.85; ctx.fillText("en musique", 80, 230); ctx.globalAlpha = 1;
+  ctx.font = font(800, 190); ctx.fillText(r.mini ? `${r.downloadCount}` : `${Math.round(r.seconds / 60)}`, 80, 470);
+  ctx.font = font(600, 44); ctx.fillText(r.mini ? "titres téléchargés" : "minutes écoutées", 80, 540);
+  let y = 640;
+  const line = (label, value) => {
+    ctx.font = font(600, 34); ctx.globalAlpha = 0.7; ctx.fillText(label, 80, y); ctx.globalAlpha = 1;
+    ctx.font = font(800, 58); ctx.fillText(fitText(ctx, value, 920), 80, y + 66);
+    y += 150;
+  };
+  const genre = (r.genres || []).find((g) => g.name !== "Autres");
+  if (r.topArtists?.[0]) line("Artiste n° 1", r.topArtists[0].name);
+  if (genre) line("Genre de l'année", genre.name);
+  if (r.profile) line("Profil", r.profile.name);
+  ctx.font = font(600, 34); ctx.globalAlpha = 0.7; ctx.fillText("Titres de l'année", 80, y); ctx.globalAlpha = 1;
+  y += 40;
+  for (const [i, t] of (r.topTracks || []).slice(0, 5).entries()) {
+    const track = t.tid != null ? S.byId.get(t.tid) : null;
+    const img = track?.cover ? await loadImage(`/cover/${track.id}?v=${track.mtime || 0}`) : null;
+    if (img) ctx.drawImage(img, 80, y, 110, 110);
+    ctx.font = font(800, 40); ctx.fillText(`${i + 1}. ${fitText(ctx, t.title, 740)}`, img ? 220 : 80, y + 50);
+    ctx.font = font(500, 32); ctx.globalAlpha = 0.75; ctx.fillText(fitText(ctx, t.artist, 740), img ? 220 : 80, y + 95); ctx.globalAlpha = 1;
+    y += 128;
+  }
+  ctx.font = font(700, 36); ctx.globalAlpha = 0.8; ctx.fillText("Audora", 80, 1872); ctx.globalAlpha = 1;
+}
+
+const statsActions = {
+  "stats-period": (el) => { STATS.period = el.dataset.period; refresh(); },
+  "open-recap": (el) => openRecap(+el.dataset.year),
+  "recap-close": () => closeRecap(),
+  "recap-next": () => { if (story.index < story.slides.length - 1) { story.index++; showSlide(); } },
+  "recap-prev": () => { if (story.index > 0) { story.index--; showSlide(); } },
+  "recap-share": () => {
+    const canvas = $("#recap-canvas");
+    if (canvas && A.shareImage) A.shareImage(canvas.toDataURL("image/png"), `Audora - recap ${story.data.year}.png`);
+  },
+};
+
 const ACTIONS = {
   ...socialActions,
+  ...statsActions,
   tab: (el) => go(el.dataset.view),
   open: (el) => go(el.dataset.view, el.dataset.param, true),
   back: () => window.onBack(),
