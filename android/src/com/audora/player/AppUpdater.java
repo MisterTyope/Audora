@@ -145,6 +145,13 @@ public final class AppUpdater {
             download(info.getString("url"), apk);
             if (!sha256(apk).equalsIgnoreCase(info.getString("sha256"))) {
                 apk.delete();
+                if (info.getString("url").startsWith("http://")) {
+                    // Fichier du PC : il a change depuis la derniere synchro (Audora PC mis a jour entre-temps).
+                    Library lib = Library.get(context);
+                    lib.put("apk", null);
+                    lib.save();
+                    throw new Exception("Le PC a une version plus récente de l'appli : refais une synchronisation pour l'installer.");
+                }
                 throw new Exception("Le fichier téléchargé est abîmé : mise à jour annulée.");
             }
             PackageInstaller installer = context.getPackageManager().getPackageInstaller();
