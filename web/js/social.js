@@ -70,8 +70,20 @@ VIEWS.friends = () => {
       : `<p class="muted">Pas encore d'amis sur Audora : invite-les avec un code.</p>`}
     <div class="actions" style="margin-top:12px"><button class="btn primary" data-action="friend-invite">${icon("plus")}Inviter un ami</button>
       <button class="btn" data-action="friend-join">J'ai un code</button></div></section>`;
+  html += relayUsageHTML(st.relay);
   return html;
 };
+
+/** Compteur du relais ntfy.sh : 250 messages par jour et par connexion internet. */
+function relayUsageHTML(r) {
+  if (!r) return "";
+  const near = r.limited || r.count >= r.limit * 0.8;
+  return `<section class="section"><div class="panel relay-usage${near ? " near" : ""}">
+    <div class="setting-name">${r.limited ? "Limite du jour atteinte" : `Messages envoyés aujourd'hui : ${r.count} / ${r.limit}`}</div>
+    <div class="setting-value">${r.limited ? "Le relais gratuit qui transporte vos messages (ntfy.sh) n'en accepte plus aujourd'hui. Ça repart demain."
+      : "Chaque partage, réaction ou changement pendant une écoute ensemble compte. La limite est partagée par tous les appareils de ta connexion internet (PC et téléphone sur la même box)."}</div>
+    <div class="relay-bar"><span style="width:${Math.min(100, Math.round((r.limited ? r.limit : r.count) / r.limit * 100))}%"></span></div></div></section>`;
+}
 
 MOUNTS.friends = () => {
   $("#social-name-form")?.addEventListener("submit", async (e) => {

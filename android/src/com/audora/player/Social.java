@@ -180,6 +180,40 @@ public final class Social {
 
     // --- Relais ---
 
+    static final int DAILY_LIMIT = 250;  // messages par jour et par connexion internet sur ntfy.sh (sans compte)
+    static final String LIMIT_MESSAGE = "Le relais des Amis (ntfy.sh) a atteint sa limite du jour : 250 messages par connexion "
+            + "internet. Partages et écoute ensemble reprennent demain.";
+
+    /** Envoi au relais, compte par jour ; limite atteinte : message clair. */
+    private void relay(String topic, String text) throws Exception {
+        JSONObject usage = usageToday();
+        try {
+            publish(topic, text);
+        } catch (Exception e) {
+            if (LIMIT_MESSAGE.equals(e.getMessage())) {
+                synchronized (this) {
+                    usage.put("limited", true);
+                    save();
+                }
+            }
+            throw e;
+        }
+        synchronized (this) {
+            usage.put("count", usage.optInt("count") + 1);
+            save();
+        }
+    }
+
+    private synchronized JSONObject usageToday() throws Exception {
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
+        JSONObject usage = data.optJSONObject("relay_usage");
+        if (usage == null || !today.equals(usage.optString("day"))) {
+            usage = new JSONObject().put("day", today).put("count", 0).put("limited", false);
+            data.put("relay_usage", usage);
+        }
+        return usage;
+    }
+
     static void publish(String topic, String text) throws Exception {
         HttpURLConnection c = (HttpURLConnection) new URL(RELAY + "/" + topic).openConnection();
         c.setConnectTimeout(15000);
@@ -191,6 +225,7 @@ public final class Social {
             out.write(text.getBytes(StandardCharsets.UTF_8));
         }
         try {
+            if (c.getResponseCode() == 429) throw new Exception(LIMIT_MESSAGE);
             if (c.getResponseCode() >= 300) throw new Exception("Relais : erreur " + c.getResponseCode());
             c.getInputStream().close();
         } finally {
@@ -301,6 +336,8 @@ public final class Social {
             JSONArray emojis = new JSONArray();
             for (String e : EMOJIS) emojis.put(e);
             s.put("emojis", emojis);
+            JSONObject usage = usageToday();
+            s.put("relay", new JSONObject().put("count", usage.optInt("count")).put("limit", DAILY_LIMIT).put("limited", usage.optBoolean("limited")));
         } catch (Exception ignored) {
         }
         return s;
@@ -322,7 +359,7 @@ public final class Social {
     }
 
     private void send(byte[] secret, JSONObject msg) throws Exception {
-        publish(topicFor(secret), seal(keyFor(secret), msg));
+        relay(topicFor(secret), seal(keyFor(secret), msg));
     }
 
     private void sendFriend(String fid, JSONObject msg) throws Exception {
@@ -339,7 +376,7 @@ public final class Social {
         byte[] secret = new byte[32];
         RANDOM.nextBytes(secret);
         String fid = hex(8);
-        publish(inviteTopic(code.toString()), seal(inviteKey(code.toString()), new JSONObject()
+        relay(inviteTopic(code.toString()), seal(inviteKey(code.toString()), new JSONObject()
                 .put("secret", b64(secret)).put("fid", fid).put("name", me().optString("name"))
                 .put("person", me().optString("id")).put("t", System.currentTimeMillis() / 1000.0)));
         String pretty = code.substring(0, 5) + "-" + code.substring(5);

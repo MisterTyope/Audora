@@ -639,7 +639,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
                     Integer year = title == null || title.isEmpty() ? null : Suggestions.seedYear(artist, title);
                     response.put("data", Suggestions.forArtist(MainActivity.this, artist, year, page)).put("ok", true);
                 } catch (Exception e) {
-                    replyError(response, e);
+                    replyError(response, new Exception(Suggestions.UNAVAILABLE));
                 }
                 emit("yt", response.toString());
             }).start();
@@ -653,7 +653,7 @@ public class MainActivity extends Activity implements PlayerService.Listener {
                     response.put("id", requestId);
                     response.put("data", Suggestions.forHome(MainActivity.this, new JSONArray(seedsJson), page)).put("ok", true);
                 } catch (Exception e) {
-                    replyError(response, e);
+                    replyError(response, new Exception(Suggestions.UNAVAILABLE));
                 }
                 emit("yt", response.toString());
             }).start();

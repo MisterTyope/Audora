@@ -20,6 +20,7 @@ import os
 import secrets
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -36,6 +37,9 @@ MESSAGE_TTL = 12 * 3600         # duree de conservation des messages par le rela
 INVITE_TTL = 15 * 60            # code d'ami pas utilise a temps : l'invitation s'annule
 SESSION_INVITE_TTL = 15 * 60    # invitation a une seance pas acceptee a temps : elle disparait
 STATE_MAX_AGE = 120             # commande de lecture plus ancienne : ignoree (rattrapage)
+DAILY_LIMIT = 250               # messages par jour et par connexion internet sur ntfy.sh (sans compte)
+LIMIT_MESSAGE = ("Le relais des Amis (ntfy.sh) a atteint sa limite du jour : 250 messages par connexion "
+                 "internet. Partages et écoute ensemble reprennent demain.")
 HEARTBEAT = 300                 # l'hote rappelle ou il en est (petits ecarts) ; rare : 250 messages/jour sur ntfy.sh
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O ni 1/I : rien a confondre
 REACTIONS = {"like", "dislike", "downloaded"}
@@ -85,14 +89,23 @@ def unseal(key, text):
         return None
 
 
+class RelayLimit(Exception):
+    """ntfy.sh refuse : limite de messages du jour atteinte."""
+
+
 class Relay:
     """Acces a ntfy.sh (remplace par un faux relais dans les tests)."""
 
     def publish(self, topic, text):
         request = urllib.request.Request(f"{RELAY}/{topic}", data=text.encode(), method="POST",
                                          headers={"User-Agent": "Audora", "Title": "Audora"})
-        with urllib.request.urlopen(request, timeout=20) as response:
-            response.read()
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:
+                response.read()
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                raise RelayLimit(LIMIT_MESSAGE) from None
+            raise
 
     def poll(self, topic):
         with urllib.request.urlopen(f"{RELAY}/{topic}/json?poll=1&since=all", timeout=20) as response:
@@ -184,7 +197,7 @@ class Social:
                        for i in self.data["session_invites"] if now - i["received"] < SESSION_INVITE_TTL]
             return {"me": {"name": self.data["me"]["name"]}, "friends": friends,
                     "inbox": self.data["inbox"][:MAX_ITEMS], "sent": self.data["sent"][:MAX_ITEMS],
-                    "session": session, "session_invites": invites, "emojis": EMOJIS}
+                    "session": session, "session_invites": invites, "emojis": EMOJIS, "relay": self.relay_usage()}
 
     def set_name(self, name):
         name = " ".join((name or "").split())[:40]
@@ -247,8 +260,37 @@ class Social:
         return {"v": 1, "type": kind, "from": me["id"], "dev": self.data["device"], "name": me["name"],
                 "t": int(time.time() * 1000), **fields}
 
+    def _publish(self, topic, text):
+        """Envoi au relais, compte par jour (ntfy.sh : 250 messages par jour et par connexion)."""
+        today = time.strftime("%Y-%m-%d")
+        with self._lock:
+            usage = self.data.get("relay_usage") or {}
+            if usage.get("day") != today:
+                usage = {"day": today, "count": 0, "limited": False}
+            self.data["relay_usage"] = usage
+        try:
+            self._relay.publish(topic, text)
+        except RelayLimit:
+            with self._lock:
+                first = not usage["limited"]
+                usage["limited"] = True
+                self._save()
+            if first:
+                self._emit("toast", {"message": LIMIT_MESSAGE})
+                self._changed()
+            raise
+        with self._lock:
+            usage["count"] += 1
+            self._save()
+
+    def relay_usage(self):
+        usage = self.data.get("relay_usage") or {}
+        if usage.get("day") != time.strftime("%Y-%m-%d"):
+            return {"count": 0, "limit": DAILY_LIMIT, "limited": False}
+        return {"count": usage.get("count", 0), "limit": DAILY_LIMIT, "limited": bool(usage.get("limited"))}
+
     def _send(self, secret, kind, **fields):
-        self._relay.publish(topic_for(secret), seal(key_for(secret), self._envelope(kind, **fields)))
+        self._publish(topic_for(secret), seal(key_for(secret), self._envelope(kind, **fields)))
 
     def _send_friend(self, fid, kind, **fields):
         friend = self._friend(fid)
@@ -264,7 +306,7 @@ class Social:
         secret = secrets.token_bytes(32)
         fid = secrets.token_hex(8)
         me = self.data["me"]
-        self._relay.publish(invite_topic(code), seal(invite_key(code), {
+        self._publish(invite_topic(code), seal(invite_key(code), {
             "secret": _b64(secret), "fid": fid, "name": me["name"], "person": me["id"], "t": time.time()}))
         pretty = f"{code[:5]}-{code[5:]}"
         with self._lock:
@@ -420,7 +462,7 @@ class Social:
         s = self.session
         if s:
             secret = _unb64(s["key"])
-            self._relay.publish(topic_for(secret), seal(key_for(secret), {**self._envelope(kind, **fields), "sid": s["sid"]}))
+            self._publish(topic_for(secret), seal(key_for(secret), {**self._envelope(kind, **fields), "sid": s["sid"]}))
 
     def host_update(self, state):
         """L'hote a lance, mis en pause, avance ou change de titre : tout le monde suit."""

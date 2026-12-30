@@ -73,7 +73,7 @@ from core.updater import Updater, enabled as updater_enabled
 from core.version import VERSION
 from core.phone import PhoneSync
 from core.social import Social
-from core.suggestions import Suggestions, track_key
+from core.suggestions import UNAVAILABLE, Suggestions, track_key
 from core.server import start_server
 from core.taskbar import THUMB_ACTIONS, Taskbar
 from core.window_chrome import CustomTitleBar, enable_drag_regions, set_app_id
@@ -575,7 +575,7 @@ class Api:
             return self._app.suggestions.for_artist(str(artist), year, int(page))
         except Exception as exc:
             journal.log.info("Suggestions impossibles : %s", exc)
-            raise ValueError("Suggestions indisponibles : pas de connexion à internet ?")
+            raise ValueError(UNAVAILABLE)
 
     def suggestions_home(self, page=0):
         """"Suggestions pour toi" : a partir des derniers artistes telecharges et ecoutes."""
@@ -611,7 +611,7 @@ class Api:
             return self._app.suggestions.weekly(seeds[:4])
         except Exception as exc:
             journal.log.info("Mix de la semaine impossible : %s", exc)
-            return {"week": "", "items": [], "seeds": []}
+            return {"week": "", "items": [], "seeds": [], "error": UNAVAILABLE}
 
     def suggestion_preview(self, track_id=None, artist="", title=""):
         try:

@@ -156,3 +156,29 @@ def test_ecoutes_du_telephone_remontent_et_redescendent(library, fake_config, tm
         ("pc", "Sous le vent", False), ("phone", "Sous le vent", True), ("phone", "Provisoire", False)]
     assert ps.manifest(listens_after=manifest["listens"][-1]["id"])["listens"] == []
     assert "listens" not in ps.manifest()  # ancien telephone : rien de plus a envoyer
+
+
+def test_meme_titre_demande_deux_fois_par_le_telephone_un_seul_telechargement(library, fake_config):
+    """Le telephone renvoie sa demande avant la fin du premier telechargement : pas de "(2)"."""
+    from core import phone
+
+    class Downloads:
+        def __init__(self):
+            self.jobs = []
+
+        def add(self, url, **kw):
+            job = {"id": f"j{len(self.jobs)}", "url": url, "format": "mp3", "status": "queued", **kw}
+            self.jobs.append(job)
+            return dict(job)
+
+        def list(self):
+            return [dict(j) for j in self.jobs]
+
+    downloads = Downloads()
+    ps = phone.PhoneSync(library, fake_config, lambda *a: None, downloads=downloads)
+    first = ps.download({"id": "j-QsQXnwoPU", "title": "Think About Us"})
+    again = ps.download({"id": "j-QsQXnwoPU", "title": "Think About Us"})
+    assert len(downloads.jobs) == 1 and again["id"] == first["id"]
+    downloads.jobs[0]["status"] = "error"  # echec : une nouvelle demande relance bien le telechargement
+    ps.download({"id": "j-QsQXnwoPU", "title": "Think About Us"})
+    assert len(downloads.jobs) == 2

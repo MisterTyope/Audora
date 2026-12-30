@@ -1046,6 +1046,14 @@ VIEWS.friends = () => {
         <div class="desc">Reçois tout de suite les musiques et invitations, même appli fermée. Android affiche alors une petite
           notification permanente (tu peux la masquer). Sans ça : environ toutes les 15 minutes.${oemTip() ? `<br><b>${esc(oemTip())}</b>` : ""}</div></div>
       <button class="switch${S.lib.friends_live !== false ? " on" : ""}" data-action="toggle-friends-live" aria-label="Notifications instantanées"></button></div></section>`;
+  const r = st.relay;
+  if (r) {
+    const near = r.limited || r.count >= r.limit * 0.8;
+    html += `<div class="soc-card relay-usage${near ? " near" : ""}"><div class="row-title">${r.limited ? "Limite du jour atteinte" : `Messages envoyés aujourd'hui : ${r.count} / ${r.limit}`}</div>
+      <div class="row-sub" style="white-space:normal">${r.limited ? "Le relais gratuit qui transporte vos messages (ntfy.sh) n'en accepte plus aujourd'hui. Ça repart demain."
+        : "Partages, réactions et écoute ensemble comptent. La limite est partagée par tous les appareils de ta connexion internet."}</div>
+      <div class="relay-bar"><span style="width:${Math.min(100, Math.round((r.limited ? r.limit : r.count) / r.limit * 100))}%"></span></div></div>`;
+  }
   return html;
 };
 
@@ -1483,13 +1491,17 @@ function weeklyTileHTML() {
     }).catch(() => {});
     return `<div id="weekly-tile"></div>`;
   }
-  if (!w.items?.length) return `<div id="weekly-tile"></div>`;
+  if (!w.items?.length) {
+    return w.error ? `<div class="soc-card weekly-down" id="weekly-tile"><div class="row-title">Ta découverte de la semaine</div>
+      <div class="row-sub" style="white-space:normal">${esc(w.error)}</div>
+      <button class="btn" data-action="weekly-retry" style="margin-top:10px">Réessayer</button></div>` : `<div id="weekly-tile"></div>`;
+  }
   const covers = w.items.filter((s) => s.cover).slice(0, 4);
   const names = [...new Set(w.items.map((s) => s.artist))].slice(0, 3).join(", ");
   return `<button class="weekly" id="weekly-tile" data-action="deck-weekly">
     <div class="weekly-collage">${covers.map((s) => `<img src="${esc(s.cover)}" alt="">`).join("")}</div>
-    <div style="min-width:0"><div class="weekly-kicker">✨ Nouveau chaque lundi</div><div class="weekly-title">Ta découverte de la semaine</div>
-      <div class="hint">${plural(w.items.length, "titre")} · ${esc(names)}…</div></div></button>`;
+    <div style="min-width:0"><div class="weekly-kicker">✨ ${w.stale ? "Mix de la semaine dernière" : "Nouveau chaque lundi"}</div><div class="weekly-title">Ta découverte de la semaine</div>
+      <div class="hint">${w.stale ? "Deezer ne répond pas : le mix précédent en attendant" : `${plural(w.items.length, "titre")} · ${esc(names)}…`}</div></div></button>`;
 }
 
 const discoverEntryHTML = (artist, title, label) => `<button class="stats-entry" data-action="deck-seed" data-artist="${esc(artist)}" data-title="${esc(title || "")}">
@@ -1734,6 +1746,11 @@ const suggestActions = {
   "deck-later": () => decideCard("later"),
   "deck-close": () => closeDeck(),
   "deck-undo": () => undoCard(),
+  "weekly-retry": () => {
+    SUG.weekly = null;
+    const box = $("#weekly-tile");
+    if (box) box.outerHTML = weeklyTileHTML();
+  },
   "deck-more": async () => { if (SUG.deck) { await moreCards(); drawDeck(); } },
   "open-refused": () => { SUG.refused = null; go("refused", null, true); },
   "refused-play": (el) => { const t = refusedAt(el); if (t) playRefused(t); },

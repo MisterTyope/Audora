@@ -4,6 +4,7 @@
 
 Object.assign(ICONS, {
   chart: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  "chevron-right": '<path d="m9 18 6-6-6-6"/>',
   bluetooth: '<path d="m7 7 10 10-5 5V2l5 5L7 17"/>',
   sparkle: '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.7 2.3L22 18l-2.3.7L19 21l-.7-2.3L16 18l2.3-.7z"/>',
 });

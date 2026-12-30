@@ -4,9 +4,12 @@ Apres un telechargement (ou sur l'Accueil, a partir de tes artistes du moment), 
 Deezer les artistes proches et leur titre phare, en ecartant ce que tu as deja et ce que tu as
 refuse. Option "meme epoque" : on prefere un titre sorti a quelques annees pres.
 
-Deezer seulement (gratuit, sans compte, environ 50 requetes / 5 s : on fait des pauses). Ses
-extraits de 30 s servent d'apercu : YouTube n'est contacte qu'au clic sur "Telecharger".
-Jamais rien n'est telecharge tout seul.
+Deezer (gratuit, sans compte, environ 50 requetes / 5 s : on fait des pauses). Ses extraits
+de 30 s servent d'apercu ; s'il n'en donne pas, on essaie celui d'iTunes. YouTube n'est contacte
+qu'au clic sur "Telecharger". Jamais rien n'est telecharge tout seul.
+
+Si Deezer ne repond pas (panne, trop de demandes), on le dit clairement et on garde le mix de
+la semaine precedente en attendant.
 """
 
 import datetime
@@ -30,6 +33,18 @@ WEEKLY_SIZE = 10     # titres du "mix decouverte de la semaine"
 MAX_RELATED = 20     # artistes proches demandes a Deezer
 ERA_YEARS = 6        # "meme epoque" : sorti a +/- 6 ans pres
 CACHE_SECONDS = 6 * 3600
+UNAVAILABLE = "Deezer, qui fournit les suggestions, ne répond pas pour le moment. Réessaie un peu plus tard."
+
+
+class DeezerError(Exception):
+    """Deezer a repondu par une erreur (trop de demandes, panne...), pas par "rien trouve"."""
+
+
+def _check(data):
+    error = data.get("error") if isinstance(data, dict) else None
+    if error and (error.get("code") if isinstance(error, dict) else None) != 800:  # 800 = "aucune donnee"
+        raise DeezerError(str(error.get("message") if isinstance(error, dict) else error))
+    return data
 
 
 def _plain(text):
@@ -128,7 +143,7 @@ class Suggestions:
     # --- Deezer (avec pauses, et memorise pour ne pas redemander) ---
 
     def _call(self, path):
-        data = self._get("https://api.deezer.com/" + path)
+        data = _check(self._get("https://api.deezer.com/" + path))
         time.sleep(_PAUSE)
         return data
 
@@ -246,15 +261,39 @@ class Suggestions:
         }
 
     def fresh_preview(self, track_id=None, artist="", title=""):
-        """Nouveau lien d'extrait : ceux de Deezer expirent au bout d'une vingtaine de minutes."""
+        """Nouveau lien d'extrait (ceux de Deezer expirent au bout d'une vingtaine de minutes).
+        Deezer d'abord, puis iTunes s'il ne repond pas ou n'a pas d'extrait."""
+        try:
+            url = self._deezer_preview(track_id, artist, title)
+        except Exception as exc:
+            log.info("Extrait Deezer impossible : %s", exc)
+            url = ""
+        return url or self._itunes_preview(artist, title)
+
+    def _deezer_preview(self, track_id, artist, title):
         if track_id:
-            return self._get(f"https://api.deezer.com/track/{int(track_id)}").get("preview") or ""
+            return _check(self._get(f"https://api.deezer.com/track/{int(track_id)}")).get("preview") or ""
         found = self._call("search?limit=5&q=" + urllib.parse.quote(f"{artist} {title}")).get("data") or []
         wanted = _title_key(title)
         for t in found:  # meme titre (l'artiste credite peut differer : remix, featuring)
             if same_track((t.get("artist") or {}).get("name"), t.get("title"), artist, title) or _title_key(t.get("title")) == wanted:
                 return t.get("preview") or ""
         return (found[0].get("preview") or "") if found else ""
+
+    def _itunes_preview(self, artist, title):
+        """Extrait de secours (iTunes : gratuit, sans compte), seulement s'il s'agit bien du meme titre."""
+        if not artist or not title:
+            return ""
+        try:
+            found = self._get("https://itunes.apple.com/search?entity=song&limit=8&country=FR&term="
+                              + urllib.parse.quote(f"{artist} {_simple_title(title)}")).get("results") or []
+        except Exception as exc:
+            log.info("Extrait iTunes impossible : %s", exc)
+            return ""
+        for t in found:
+            if same_track(t.get("artistName"), t.get("trackName"), artist, title):
+                return t.get("previewUrl") or ""
+        return ""
 
     @staticmethod
     def week_key(now=None):
@@ -269,11 +308,12 @@ class Suggestions:
         saved = self.data.get("weekly") or {}
         old_format = any(not x.get("id") for x in saved.get("items") or [])  # sans id : extraits impossibles a renouveler
         if saved.get("week") != week or not saved.get("items") or old_format:
-            lists = []
+            lists, failed = [], False
             for artist in seeds[:4]:
                 try:
                     lists.append(self.for_artist(artist) + self.for_artist(artist, page=1))
                 except Exception as exc:
+                    failed = True
                     log.info("Mix de la semaine : %s (%s)", artist, exc)
             items, seen = [], set()
             for i in range(WEEKLY_SIZE):
@@ -284,7 +324,13 @@ class Suggestions:
                             seen.add(key)
                             items.append(found[i])
             if not items:
-                return {"week": week, "items": [], "seeds": seeds[:4]}
+                if not failed:
+                    return {"week": week, "items": [], "seeds": seeds[:4]}
+                # Deezer ne repond pas : le mix precedent en attendant (on reessaiera la prochaine fois).
+                owned = self._owned()
+                previous = [x for x in saved.get("items") or [] if not owned(x["artist"], x["title"])]
+                return {"week": saved.get("week") or week, "items": previous, "seeds": seeds[:4],
+                        "stale": bool(previous), "error": UNAVAILABLE}
             saved = {"week": week, "items": items, "seeds": seeds[:4]}
             with self._lock:
                 self.data["weekly"] = saved

@@ -1,5 +1,9 @@
 """Suggestions "Tu aimeras peut-etre", avec un faux Deezer (rien ne part sur internet)."""
 
+import datetime
+
+import pytest
+
 from core import suggestions
 
 
@@ -135,3 +139,30 @@ def test_refus_annule_et_liste_des_titres_refuses(monkeypatch, tmp_path):
     s.keep(first["artist"], first["title"])
     s.unkeep(first["artist"], first["title"])  # "Garder" annule
     assert first["title"] in [x["title"] for x in suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get).for_artist("Céline Dion")]
+
+
+def test_deezer_en_panne_garde_le_mix_precedent_et_le_dit(monkeypatch, tmp_path):
+    get, _ = fake_deezer(monkeypatch)
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    last_week = s.weekly(["Céline Dion"], now=datetime.datetime(2026, 12, 21).timestamp())
+    assert last_week["items"] and not last_week.get("error")
+
+    def down(url):
+        return {"error": {"type": "Exception", "message": "Quota limit exceeded", "code": 4}}
+    s2 = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=down)
+    this_week = s2.weekly(["Céline Dion"], now=datetime.datetime(2026, 12, 28).timestamp())
+    assert this_week["stale"] and this_week["error"] == suggestions.UNAVAILABLE
+    assert [x["title"] for x in this_week["items"]] == [x["title"] for x in last_week["items"]]
+    with pytest.raises(suggestions.DeezerError):
+        s2.for_artist("Céline Dion")
+
+
+def test_extrait_de_secours_itunes(monkeypatch, tmp_path):
+    def get(url):
+        if "deezer" in url:
+            raise OSError("hors ligne")
+        return {"results": [{"artistName": "Autre", "trackName": "Pas ça", "previewUrl": "https://x/faux.m4a"},
+                            {"artistName": "Garou", "trackName": "Seul (Remastered)", "previewUrl": "https://x/seul.m4a"}]}
+    s = suggestions.Suggestions(Lib(), path=str(tmp_path / "s.json"), get=get)
+    assert s.fresh_preview(123, "Garou", "Seul") == "https://x/seul.m4a"
+    assert s.fresh_preview(None, "Garou", "Inconnu") == ""

@@ -124,6 +124,7 @@ class PhoneSync:
         self._config = cfg
         self._emit = emit
         self._lock = threading.Lock()
+        self._download_lock = threading.Lock()  # deux demandes du meme titre en meme temps : une seule passe
         self._server = None
         self._udp = None
         self._pairing = None  # {"code", "expires", "attempts"}
@@ -390,13 +391,19 @@ class PhoneSync:
         if not re.fullmatch(r"[\w-]{6,20}", video_id):
             raise ValueError("Vidéo inconnue")
         url = f"https://www.youtube.com/watch?v={video_id}"
-        existing = next((t for t in self._library.list_tracks()
-                         if t.get("source_id") == video_id and t["kind"] == "audio"), None)
-        if existing:
-            self._library.phone_add("track", [existing["id"]])  # deja sur le PC : simple envoi
-            self._emit("phone_changed", None)
-            return {"id": None, "url": url, "status": "done", "progress": 1, "detail": "Déjà sur le PC, envoyé au téléphone"}
-        job = self._downloads.add(url, format="mp3", title=payload.get("title"), thumb=payload.get("thumb"), for_phone=True)
+        with self._download_lock:
+            existing = next((t for t in self._library.list_tracks()
+                             if t.get("source_id") == video_id and t["kind"] == "audio"), None)
+            if existing:
+                self._library.phone_add("track", [existing["id"]])  # deja sur le PC : simple envoi
+                self._emit("phone_changed", None)
+                return {"id": None, "url": url, "status": "done", "progress": 1, "detail": "Déjà sur le PC, envoyé au téléphone"}
+            # Deja dans la file (demande renvoyee par le telephone avant la fin) : pas de deuxieme copie.
+            queued = next((j for j in self._downloads.list() if j.get("url") == url and j.get("format") == "mp3"
+                           and j.get("status") not in ("error", "cancelled", "done")), None)
+            if queued:
+                return _public_job(queued)
+            job = self._downloads.add(url, format="mp3", title=payload.get("title"), thumb=payload.get("thumb"), for_phone=True)
         self._emit("toast", {"message": "Téléchargement demandé depuis le téléphone"})
         return _public_job(job)
 

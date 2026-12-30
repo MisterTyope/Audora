@@ -159,3 +159,29 @@ def test_invitation_a_une_seance_expire(people, monkeypatch):
     later = social.time.time() + 16 * 60
     monkeypatch.setattr(social.time, "time", lambda: later)
     assert frere.state()["session_invites"] == []
+
+
+def test_limite_du_relais_comptee_et_signalee(tmp_path):
+    from core import social as social_mod
+
+    class Full:
+        def __init__(self):
+            self.n = 0
+
+        def publish(self, topic, text):
+            self.n += 1
+            if self.n > 2:
+                raise social_mod.RelayLimit(social_mod.LIMIT_MESSAGE)
+
+    events = []
+    relay = Full()
+    s = social_mod.Social(lambda kind, payload: events.append((kind, payload)), relay=relay, path=str(tmp_path / "amis.json"))
+    s.create_invite()
+    s.create_invite()
+    assert s.state()["relay"] == {"count": 2, "limit": 250, "limited": False}
+    with pytest.raises(social_mod.RelayLimit):
+        s.create_invite()
+    with pytest.raises(social_mod.RelayLimit):
+        s.create_invite()
+    assert s.state()["relay"]["limited"]
+    assert [p["message"] for k, p in events if k == "toast"] == [social_mod.LIMIT_MESSAGE]  # prevenu une seule fois

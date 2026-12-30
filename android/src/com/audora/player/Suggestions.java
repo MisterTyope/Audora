@@ -83,8 +83,19 @@ final class Suggestions {
         }
     }
 
+    static final String UNAVAILABLE = "Deezer, qui fournit les suggestions, ne répond pas pour le moment. Réessaie un peu plus tard.";
+
+    /** Deezer a repondu par une erreur (trop de demandes, panne...), pas par "rien trouve". */
     private static JSONObject call(String path) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL("https://api.deezer.com/" + path).openConnection();
+        JSONObject data = fetch("https://api.deezer.com/" + path);
+        JSONObject error = data.optJSONObject("error");
+        if (error != null && error.optInt("code") != 800) throw new Exception("Deezer : " + error.optString("message"));  // 800 = aucune donnee
+        Thread.sleep(250);  // Deezer : 50 requetes / 5 s au plus, on reste tres en dessous
+        return data;
+    }
+
+    private static JSONObject fetch(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(10000);
         c.setReadTimeout(15000);
         c.setRequestProperty("User-Agent", "Audora");
@@ -93,7 +104,6 @@ final class Suggestions {
             byte[] buf = new byte[16384];
             int n;
             while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-            Thread.sleep(250);  // Deezer : 50 requetes / 5 s au plus, on reste tres en dessous
             return new JSONObject(out.toString("UTF-8"));
         } finally {
             c.disconnect();
@@ -327,6 +337,22 @@ final class Suggestions {
             }
             if (found != null && found.length() > 0) return found.getJSONObject(0).optString("preview");
         } catch (Exception ignored) {
+            // Deezer ne repond pas : extrait iTunes
+        }
+        return itunesPreview(artist, title);
+    }
+
+    /** Extrait de secours (iTunes : gratuit, sans compte), seulement s'il s'agit bien du meme titre. */
+    private static String itunesPreview(String artist, String title) {
+        if (artist == null || artist.isEmpty() || title == null || title.isEmpty()) return "";
+        try {
+            JSONArray found = fetch("https://itunes.apple.com/search?entity=song&limit=8&country=FR&term="
+                    + q(artist + " " + simpleTitle(title))).optJSONArray("results");
+            for (int i = 0; found != null && i < found.length(); i++) {
+                JSONObject t = found.getJSONObject(i);
+                if (sameTrack(t.optString("artistName"), t.optString("trackName"), artist, title)) return t.optString("previewUrl");
+            }
+        } catch (Exception ignored) {
         }
         return "";
     }
@@ -351,12 +377,14 @@ final class Suggestions {
         for (int i = 0; savedItems != null && i < savedItems.length(); i++) oldFormat |= savedItems.optJSONObject(i).optLong("id") == 0;
         if (mix == null || !week.equals(mix.optString("week")) || savedItems == null || savedItems.length() == 0 || oldFormat) {
             List<JSONArray> lists = new ArrayList<>();
+            boolean failed = false;
             for (int i = 0; i < Math.min(4, seeds.length()); i++) {
                 try {
                     JSONArray a = forArtist(context, seeds.optString(i), null, 0), b = forArtist(context, seeds.optString(i), null, 1);
                     for (int j = 0; j < b.length(); j++) a.put(b.get(j));
                     lists.add(a);
-                } catch (Exception ignored) {
+                } catch (Exception e) {
+                    failed = true;
                 }
             }
             JSONArray items = new JSONArray();
@@ -367,12 +395,22 @@ final class Suggestions {
                     if (s != null && items.length() < 10 && seen.add(trackKey(s.optString("artist"), s.optString("title")))) items.put(s);
                 }
             }
+            if (items.length() == 0 && failed) {
+                // Deezer ne repond pas : le mix precedent en attendant (on reessaiera la prochaine fois).
+                JSONObject previous = filterOwned(context, saved instanceof JSONObject ? (JSONObject) saved : new JSONObject());
+                return previous.put("stale", previous.optJSONArray("items").length() > 0).put("error", UNAVAILABLE);
+            }
             mix = new JSONObject().put("week", week).put("items", items).put("seeds", seeds);
             if (items.length() > 0) {
                 lib.put("suggest_weekly", mix);
                 lib.save();
             }
         }
+        return filterOwned(context, mix);
+    }
+
+    /** Le mix sans ce qu'on a recupere ou refuse depuis. */
+    private static JSONObject filterOwned(Context context, JSONObject mix) throws Exception {
         Owned owned = owned(context);
         JSONArray kept = new JSONArray();
         JSONArray items = mix.optJSONArray("items");

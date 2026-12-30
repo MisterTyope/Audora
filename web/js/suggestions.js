@@ -20,15 +20,20 @@ function weeklyTileHTML() {
     }).catch(() => {});
     return `<div id="weekly-tile"></div>`;
   }
-  if (!w.items.length) return `<div id="weekly-tile"></div>`;
+  if (!w.items.length) {
+    return w.error ? `<section class="section" id="weekly-tile"><div class="panel weekly-down">${icon("sparkle")}
+      <div><div class="setting-name">Ta découverte de la semaine</div><div class="setting-value">${esc(w.error)}</div></div>
+      <button class="btn small" data-action="weekly-retry">${icon("refresh")}Réessayer</button></div></section>` : `<div id="weekly-tile"></div>`;
+  }
   const covers = w.items.filter((s) => s.cover).slice(0, 4);
   const names = [...new Set(w.items.map((s) => s.artist))].slice(0, 3).join(", ");
   return `<section class="section" id="weekly-tile"><button class="weekly" data-action="deck-weekly">
     <div class="weekly-collage">${covers.map((s) => `<img src="${esc(s.cover)}" alt="">`).join("")}</div>
-    <div class="weekly-text"><div class="weekly-kicker">${icon("sparkle")}Nouveau chaque lundi</div>
+    <div class="weekly-text"><div class="weekly-kicker">${icon("sparkle")}${w.stale ? "Mix de la semaine dernière" : "Nouveau chaque lundi"}</div>
       <div class="weekly-title">Ta découverte de la semaine</div>
       <div class="weekly-sub">${plural(w.items.length, "titre")} · ${esc(names)}…</div>
-      <span class="btn primary small">${icon("play")}Découvrir</span></div></button></section>`;
+      <span class="btn primary small">${icon("play")}Découvrir</span></div></button>
+    ${w.stale ? `<div class="weekly-stale">${esc(w.error)} <button class="link-btn" data-action="weekly-retry">Réessayer</button></div>` : ""}</section>`;
 }
 
 // ---------- Cartes a faire glisser ----------
@@ -317,6 +322,11 @@ Object.assign(ACTIONS, {
   "deck-no": () => decide("no"),
   "deck-later": () => decide("later"),
   "deck-close": () => closeDeck(),
+  "weekly-retry": () => {
+    DISCOVER.weekly = null;
+    const box = $("#weekly-tile");
+    if (box) box.outerHTML = weeklyTileHTML();
+  },
   "deck-undo": () => undoDecision(),
   "deck-more": async () => {
     const d = DISCOVER.deck;

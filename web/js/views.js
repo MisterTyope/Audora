@@ -629,6 +629,9 @@ VIEWS.settings = () => {
   return `
     <div class="page-head"><h1 class="page-title">Réglages</h1></div>
     <div class="settings">
+      <button class="panel settings-stats" data-action="nav" data-view="stats"><span class="settings-stats-icon">${icon("chart")}</span>
+        <div><div class="setting-name">Tes statistiques</div><div class="setting-value">Ce que tu écoutes, quand et comment, et ton récap de l'année</div></div>
+        ${icon("chevron-right")}</button>
       <div class="panel">
         <div class="settings-block-title">Thème</div>
         <div class="setting-value">Caméléon prend la couleur de la pochette en cours de lecture.</div>
