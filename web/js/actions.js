@@ -284,14 +284,23 @@ const ACTIONS = {
   },
 };
 
+// Boutons qui ouvrent le menu : recliquer dessus le referme (au lieu de le rouvrir aussitot).
+const MENU_OPENERS = new Set(["track-menu", "current-menu", "sleep-menu"]);
+const menuKey = (el) => `${el.dataset.action}:${el.dataset.track || ""}`;
+
 document.addEventListener("click", (e) => {
   const menu = $("#menu");
-  if (!menu.hidden && !menu.contains(e.target)) closeMenu();
   const el = e.target.closest("[data-action]");
+  if (!menu.hidden && !menu.contains(e.target)) {
+    const sameButton = el && S.menuAnchor === menuKey(el);
+    closeMenu();
+    if (sameButton) { e.preventDefault(); return; }
+  }
   if (!el || el.disabled) return;
   const fn = ACTIONS[el.dataset.action];
   if (!fn) return;
   e.preventDefault();
+  if (MENU_OPENERS.has(el.dataset.action)) S.menuAnchor = menuKey(el);
   Promise.resolve(fn(el, e)).catch((err) => toast(errMsg(err), "error"));
 });
 
@@ -300,6 +309,7 @@ document.addEventListener("contextmenu", (e) => {
   e.preventDefault();
   const el = e.target.closest("[data-track]");
   if (!el || el.closest("#queue")) { closeMenu(); return; }
+  S.menuAnchor = null;  // ouvert au clic droit : aucun bouton ne le referme
   const pi = el.dataset.playlistIndex;
   openTrackMenu(+el.dataset.track, e.clientX, e.clientY, { playlistIndex: pi != null ? +pi : null });
 });

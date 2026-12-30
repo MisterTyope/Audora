@@ -42,6 +42,7 @@ function openTrackMenu(trackId, x, y, ctx = {}) {
 
 function closeMenu() {
   $("#menu").hidden = true;
+  S.menuAnchor = null;
 }
 
 async function runMenuCommand(cmd) {
