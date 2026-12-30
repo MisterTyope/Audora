@@ -71,40 +71,60 @@
     return spreadArtists(shuffled(favorites.concat(others), rand));
   }
 
+  /** Temps d'ecoute par titre sur une annee (journal des ecoutes, sans les extraits de suggestions). */
+  function secondsByTrack(listens, year) {
+    const from = new Date(year, 0, 1).getTime() / 1000, to = new Date(year + 1, 0, 1).getTime() / 1000;
+    const total = new Map();
+    for (const l of listens || []) {
+      if (l.tid == null || l.t < from || l.t >= to || /suggest$/.test(l.src || "")) continue;
+      total.set(l.tid, (total.get(l.tid) || 0) + (l.s || 0));
+    }
+    return total;
+  }
+
   /**
-   * Mix du jour, un mix par grand genre, Decouvertes, Pepites oubliees.
+   * Mix du jour, Jamais ecoutes, Ajoutes ce mois-ci, Tes 50 preferes de l'annee, Pepites oubliees.
+   * `listens` : journal des ecoutes (format court de web/shared/stats.js), pour les preferes de l'annee.
    * Retourne [{ id, title, subtitle, tracks: [titres] }].
    */
-  function buildMixes(allTracks, { maxGenres = 4 } = {}) {
+  function buildMixes(allTracks, { listens = null, now: nowMs = Date.now() } = {}) {
     const tracks = audioOnly(allTracks);
     if (tracks.length < 8) return [];
     const seed = today();
-    const now = Date.now() / 1000;
+    const now = nowMs / 1000;
     const mixes = [];
 
     mixes.push({ id: "daily", title: "Mix du jour", subtitle: "Tes favoris et quelques surprises",
       tracks: blend(tracks, seededRandom(seed + "daily")) });
 
-    const byGenre = new Map();
-    for (const t of tracks) {
-      const g = t.genre || OTHER;
-      if (g === OTHER) continue;
-      if (!byGenre.has(g)) byGenre.set(g, []);
-      byGenre.get(g).push(t);
-    }
-    const genres = [...byGenre.entries()].filter(([, list]) => list.length >= 8)
-      .sort((a, b) => b[1].reduce((s, t) => s + plays(t), 0) - a[1].reduce((s, t) => s + plays(t), 0)
-        || b[1].length - a[1].length)
-      .slice(0, maxGenres);
-    for (const [genre, list] of genres) {
-      mixes.push({ id: `genre:${genre}`, title: `Mix ${genre}`, subtitle: `${list.length} titres ${genre.toLowerCase()}`,
-        tracks: blend(list, seededRandom(seed + genre)) });
-    }
-
     const unplayed = tracks.filter((t) => !plays(t));
     if (unplayed.length >= 8) {
-      mixes.push({ id: "discover", title: "Découvertes", subtitle: "Ce que tu n'as encore jamais écouté",
+      mixes.push({ id: "discover", title: "Jamais écoutés", subtitle: `${unplayed.length} titres pas encore écoutés`,
         tracks: spreadArtists(shuffled(unplayed, seededRandom(seed + "discover")).slice(0, MIX_SIZE)) });
+    }
+
+    const date = new Date(nowMs);
+    const monthStart = new Date(date.getFullYear(), date.getMonth(), 1).getTime() / 1000;
+    const recent = tracks.filter((t) => (t.added_at || 0) >= monthStart).sort((a, b) => (b.added_at || 0) - (a.added_at || 0));
+    if (recent.length >= 5) {
+      mixes.push({ id: "recent", title: "Ajoutés ce mois-ci", subtitle: `${recent.length} nouveaux titres, du plus récent au plus ancien`,
+        tracks: recent.slice(0, 100) });
+    }
+
+    // Debut janvier, l'annee commence a peine : on garde encore les preferes de l'annee passee.
+    let year = date.getFullYear(), seconds = secondsByTrack(listens, year);
+    if (seconds.size < 10 && date.getMonth() === 0) {
+      year -= 1;
+      seconds = secondsByTrack(listens, year);
+    }
+    let favorites = tracks.filter((t) => seconds.get(t.id) > 0).sort((a, b) => seconds.get(b.id) - seconds.get(a.id));
+    if (favorites.length < 10) {  // journal encore vide (avant la 1.5.5) : les plus joues cette annee
+      const from = new Date(year, 0, 1).getTime() / 1000;
+      favorites = tracks.filter((t) => plays(t) && (t.last_played || 0) >= from).sort((a, b) => plays(b) - plays(a));
+    }
+    if (favorites.length >= 10) {
+      mixes.push({ id: "top-year", title: "Tes 50 préférés de l'année", subtitle: `Ce que tu as le plus écouté en ${year}`,
+        tracks: favorites.slice(0, 50) });
     }
 
     const forgotten = tracks.filter((t) => plays(t) >= 2 && (!t.last_played || now - t.last_played > 30 * DAY));

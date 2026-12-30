@@ -19,15 +19,20 @@ test("les mix n'ont jamais deux fois le même titre", () => {
   }
 });
 
-test("un mix par grand genre, jamais pour « Autres »", () => {
-  const titles = buildMixes(tracks).map((m) => m.title);
-  assert.ok(titles.includes("Mix du jour"));
-  assert.ok(titles.includes("Mix Rock"));
-  assert.ok(!titles.includes("Mix Autres"));
-  for (const mix of buildMixes(tracks).filter((m) => m.id.startsWith("genre:"))) {
-    const genre = mix.id.slice(6);
-    assert.ok(mix.tracks.every((t) => t.genre === genre), mix.title);
-  }
+test("Tes mix : du jour, jamais écoutés, ajoutés ce mois-ci, préférés de l'année, pépites ; plus de mix par genre", () => {
+  const nowMs = new Date(2026, 11, 30, 12).getTime();
+  const fresh = tracks.map((t) => ({ ...t, added_at: t.id < 12 ? nowMs / 1000 - t.id * 3600 : nowMs / 1000 - 90 * 86400 }));
+  const listens = fresh.slice(20, 80).map((t) => ({ t: nowMs / 1000 - 10 * 86400, s: t.id * 10, tid: t.id, src: "pc" }))
+    .concat([{ t: nowMs / 1000 - 86400, s: 99999, tid: 5, src: "pc-suggest" }]);  // extrait de suggestion : ne compte pas
+  const mixes = buildMixes(fresh, { listens, now: nowMs });
+  assert.deepEqual(mixes.map((m) => m.title),
+    ["Mix du jour", "Jamais écoutés", "Ajoutés ce mois-ci", "Tes 50 préférés de l'année", "Pépites oubliées"]);
+  const recent = mixes.find((m) => m.id === "recent").tracks;
+  assert.deepEqual(recent.map((t) => t.id), [...Array(12).keys()]);  // du plus récent au plus ancien
+  const top = mixes.find((m) => m.id === "top-year").tracks;
+  assert.equal(top.length, 50);
+  assert.equal(top[0].id, 79);  // le plus écouté d'abord
+  assert.ok(!top.some((t) => t.id === 5));
 });
 
 test("les mix restent les mêmes toute la journée", () => {
@@ -35,7 +40,7 @@ test("les mix restent les mêmes toute la journée", () => {
   assert.equal(ids(buildMixes(tracks)), ids(buildMixes(tracks)));
 });
 
-test("Découvertes ne contient que des titres jamais écoutés", () => {
+test("Jamais écoutés ne contient que des titres jamais écoutés", () => {
   const discover = buildMixes(tracks).find((m) => m.id === "discover");
   assert.ok(discover.tracks.every((t) => !t.play_count));
 });

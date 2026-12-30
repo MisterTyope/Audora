@@ -49,7 +49,9 @@ window.addEventListener("beforeunload", () => flushListen());
 
 async function loadListens(force = false) {
   if (STATS.listens && !force) return STATS.listens;
+  STATS.loading = true;
   try { STATS.listens = await api("get_listens"); } catch { STATS.listens = []; }
+  STATS.loading = false;
   return STATS.listens;
 }
 
@@ -200,8 +202,17 @@ const SLIDE_MS = 6500;
 
 async function openRecap(year) {
   const listens = await loadListens(true);
-  const r = ST.recap(listens, S.tracks, year);
+  startStory(ST.recap(listens, S.tracks, year));
+}
+
+/** Recap recu d'un ami : meme story, avec son nom. */
+function openFriendRecap(r, fromName) {
+  startStory(r, fromName);
+}
+
+function startStory(r, from = null) {
   story.data = r;
+  story.from = from;
   story.slides = recapSlides(r);
   story.index = 0;
   let root = $("#story");
@@ -228,7 +239,7 @@ function recapSlides(r) {
     return t ? `<img src="${coverUrl(t)}" alt="">` : "";
   };
   const slides = [];
-  slides.push(`<div class="story-kicker">${r.mini ? "Ton mini-récap" : "Ton récap"}</div>
+  slides.push(`<div class="story-kicker">${story.from ? `Le récap de ${esc(story.from)}` : r.mini ? "Ton mini-récap" : "Ton récap"}</div>
     <h1 class="story-big">${r.year}<br>en musique</h1>
     <p>${r.mini ? "Les statistiques détaillées arrivent cette année : voici déjà ce qu'Audora sait de ton année." : "Prêt ? Voici ton année."}</p>`);
   if (r.mini) {
@@ -253,6 +264,7 @@ function recapSlides(r) {
   if (r.profile) slides.push(`<div class="story-kicker">Ton profil d'auditeur</div><h1 class="story-mid">${esc(r.profile.name)}</h1><p>${esc(r.profile.text)}</p>`);
   slides.push(`<div class="story-kicker">Ta carte ${r.year}</div><canvas id="recap-canvas" width="1080" height="1920"></canvas>
     <div class="story-actions"><button class="btn primary" data-action="recap-save">${icon("download")}Enregistrer l'image</button>
+      ${!story.from && confirmedFriends().length ? `<button class="btn" data-action="recap-send">${icon("send")}Envoyer à un ami</button>` : ""}
       <button class="btn" data-action="recap-close">Fermer</button></div>`);
   return slides;
 }
@@ -264,6 +276,7 @@ function showSlide() {
   root.innerHTML = `<div class="story-frame">
     <div class="story-progress">${story.slides.map((_, i) => `<span class="${i < story.index ? "done" : i === story.index ? "now" : ""}"><i style="animation-duration:${SLIDE_MS}ms"></i></span>`).join("")}</div>
     <button class="story-close icon-btn" data-action="recap-close" aria-label="Fermer">${icon("close")}</button>
+    ${story.from ? `<div class="story-from">Récap ${story.data.year} de ${esc(story.from)}</div>` : ""}
     <div class="story-slide">${story.slides[story.index]}</div>
     ${last ? "" : `<button class="story-nav prev" data-action="recap-prev" aria-label="Précédent"></button><button class="story-nav next" data-action="recap-next" aria-label="Suivant"></button>`}
   </div>`;
@@ -387,6 +400,18 @@ Object.assign(ACTIONS, {
   "recap-next": () => { if (story.index < story.slides.length - 1) { story.index++; showSlide(); } },
   "recap-prev": () => { if (story.index > 0) { story.index--; showSlide(); } },
   "recap-banner-hide": () => { S.recapBannerHidden = true; refreshView(); },
+  "recap-send": async () => {
+    const pick = await pickFriends(`Envoyer ton récap ${story.data.year}`, "Envoyer");
+    if (!pick) return;
+    try {
+      await api("social_share_recap", pick.fids, ST.compactRecap(story.data));
+      toast(pick.fids.length > 1 ? "Récap envoyé à tes amis" : "Récap envoyé");
+    } catch (e) { toast(errMsg(e), "error"); }
+  },
+  "open-friend-recap": async (el) => {
+    const item = await api("social_recap", el.dataset.mid).catch(() => null);
+    if (item?.recap) openFriendRecap(item.recap, item.from_name);
+  },
   "recap-save": async () => {
     const canvas = $("#recap-canvas");
     if (!canvas) return;

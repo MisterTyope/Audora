@@ -4,7 +4,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.app.Service;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -17,7 +16,9 @@ import android.graphics.drawable.Icon;
 import android.media.AudioAttributes;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.media.MediaDescription;
 import android.media.MediaMetadata;
+import android.media.browse.MediaBrowser;
 import android.media.MediaPlayer;
 import android.media.audiofx.AudioEffect;
 import android.media.audiofx.LoudnessEnhancer;
@@ -25,10 +26,13 @@ import android.media.audiofx.Virtualizer;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.Process;
+import android.service.media.MediaBrowserService;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -36,13 +40,17 @@ import org.json.JSONObject;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Lecture en arriere-plan : file d'attente, MediaSession (ecran verrouille, Bluetooth,
  * boutons des ecouteurs), notification de lecture, gestion du focus audio.
  */
-public class PlayerService extends Service implements AudioManager.OnAudioFocusChangeListener {
+public class PlayerService extends MediaBrowserService implements AudioManager.OnAudioFocusChangeListener {
+    /** Commande venue du widget : l'appli est peut-etre fermee, on passe tout de suite au premier plan. */
+    static final String EXTRA_FROM_WIDGET = "from_widget";
     static final String ACTION_PLAY_QUEUE = "com.audora.player.PLAY_QUEUE";
     static final String ACTION_TOGGLE = "com.audora.player.TOGGLE";
     static final String ACTION_PLAY = "com.audora.player.PLAY";
@@ -189,8 +197,12 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
             @Override public void onSkipToPrevious() { prev(); }
             @Override public void onSeekTo(long pos) { if (hostAllowed("seek")) seek((int) pos); }
             @Override public void onStop() { pause(); }
+            // Android Auto (et l'assistant vocal) : choisir dans la bibliotheque, ou "joue ... sur Audora".
+            @Override public void onPlayFromMediaId(String mediaId, Bundle extras) { playFromMediaId(mediaId); }
+            @Override public void onPlayFromSearch(String query, Bundle extras) { playFromSearch(query); }
         });
         session.setActive(true);
+        setSessionToken(session.getSessionToken());
         registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         restoreQueue();
     }
@@ -198,6 +210,8 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent == null || intent.getAction() == null) return START_NOT_STICKY;
+        boolean fromWidget = intent.getBooleanExtra(EXTRA_FROM_WIDGET, false);
+        if (fromWidget && !foreground) goForeground();  // demarre par le widget : Android exige le premier plan
         switch (intent.getAction()) {
             case ACTION_PLAY_QUEUE:
                 playQueue(intent.getIntArrayExtra("ids"), intent.getIntExtra("index", 0), intent.getBooleanExtra("shuffle", false));
@@ -222,12 +236,151 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
                 }
                 break;
         }
+        if (fromWidget && !isPlaying()) {
+            leaveForeground();
+            if (currentTrack() == null) getSystemService(NotificationManager.class).cancel(NOTIFICATION_ID);
+        }
         return START_NOT_STICKY;
     }
 
     @Override
     public IBinder onBind(Intent intent) {
-        return null;
+        return super.onBind(intent);  // Android Auto ; l'interface de l'appli passe par "instance"
+    }
+
+    // --- Android Auto : parcourir la bibliotheque ---
+
+    private static final String ROOT = "root";
+
+    /** Seuls Android Auto, l'assistant et le systeme peuvent parcourir la bibliotheque. */
+    @Override
+    public BrowserRoot onGetRoot(String clientPackageName, int clientUid, Bundle rootHints) {
+        boolean trusted = clientUid == Process.myUid() || clientUid == Process.SYSTEM_UID
+                || clientPackageName.startsWith("com.google.android.projection.gearhead")
+                || clientPackageName.equals("com.google.android.googlequicksearchbox")
+                || clientPackageName.equals("com.google.android.carassistant")
+                || clientPackageName.equals("com.google.android.autosimulator")
+                || clientPackageName.equals("com.android.systemui");
+        return trusted ? new BrowserRoot(ROOT, null) : null;
+    }
+
+    @Override
+    public void onLoadChildren(String parentId, Result<List<MediaBrowser.MediaItem>> result) {
+        List<MediaBrowser.MediaItem> items = new ArrayList<>();
+        try {
+            if (ROOT.equals(parentId)) {
+                items.add(item("shuffle", "Tout en aléatoire", "Toute ta musique", MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                items.add(item("recent", "Ajoutés récemment", null, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+                items.add(item("top", "Les plus écoutés", null, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+                items.add(item("playlists", "Playlists", null, MediaBrowser.MediaItem.FLAG_BROWSABLE));
+            } else if ("playlists".equals(parentId)) {
+                JSONArray playlists = playlists();
+                for (int i = 0; i < playlists.length(); i++) {
+                    JSONObject p = playlists.getJSONObject(i);
+                    int count = p.optJSONArray("track_ids") == null ? 0 : p.optJSONArray("track_ids").length();
+                    items.add(item("pl:" + p.optString("id"), p.optString("name"), count + " titres", MediaBrowser.MediaItem.FLAG_BROWSABLE));
+                }
+            } else {
+                List<JSONObject> tracks = listFor(parentId);
+                for (JSONObject t : tracks) {
+                    items.add(item("t:" + parentId + ":" + t.optInt("id"), t.optString("title"), t.optString("artist"),
+                            MediaBrowser.MediaItem.FLAG_PLAYABLE));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        result.sendResult(items);
+    }
+
+    private static MediaBrowser.MediaItem item(String id, String title, String subtitle, int flags) {
+        MediaDescription d = new MediaDescription.Builder().setMediaId(id).setTitle(title).setSubtitle(subtitle).build();
+        return new MediaBrowser.MediaItem(d, flags);
+    }
+
+    private JSONArray playlists() {
+        Object saved = Library.get(this).opt("playlists");
+        return saved instanceof JSONArray ? (JSONArray) saved : new JSONArray();
+    }
+
+    private List<JSONObject> allTracks() {
+        List<JSONObject> list = new ArrayList<>();
+        JSONArray tracks = Library.get(this).tracks();
+        for (int i = 0; i < tracks.length(); i++) {
+            JSONObject t = tracks.optJSONObject(i);
+            if (t != null && Library.get(this).audioFile(t).exists()) list.add(t);
+        }
+        return list;
+    }
+
+    /** Titres d'une liste d'Android Auto : "recent", "top" ou "pl:<id>". */
+    private List<JSONObject> listFor(String listId) throws Exception {
+        List<JSONObject> tracks = allTracks();
+        if ("recent".equals(listId)) {
+            tracks.sort(Comparator.comparingDouble((JSONObject t) -> -t.optDouble("added_at", 0)));
+            return tracks.subList(0, Math.min(100, tracks.size()));
+        }
+        if ("top".equals(listId)) {
+            tracks.removeIf((t) -> t.optInt("play_count") == 0);
+            tracks.sort(Comparator.comparingInt((JSONObject t) -> -t.optInt("play_count")));
+            return tracks.subList(0, Math.min(100, tracks.size()));
+        }
+        if (listId.startsWith("pl:")) {
+            JSONArray playlists = playlists();
+            for (int i = 0; i < playlists.length(); i++) {
+                JSONObject p = playlists.getJSONObject(i);
+                if (!listId.equals("pl:" + p.optString("id"))) continue;
+                List<JSONObject> ordered = new ArrayList<>();
+                JSONArray ids = p.optJSONArray("track_ids");
+                for (int j = 0; ids != null && j < ids.length(); j++) {
+                    for (JSONObject t : tracks) if (t.optInt("id") == ids.optInt(j)) { ordered.add(t); break; }
+                }
+                return ordered;
+            }
+        }
+        return new ArrayList<>();
+    }
+
+    private static int[] ids(List<JSONObject> tracks) {
+        int[] ids = new int[tracks.size()];
+        for (int i = 0; i < ids.length; i++) ids[i] = tracks.get(i).optInt("id");
+        return ids;
+    }
+
+    private void playFromMediaId(String mediaId) {
+        try {
+            if ("shuffle".equals(mediaId)) {
+                playQueue(ids(allTracks()), 0, true);
+                return;
+            }
+            if (!mediaId.startsWith("t:")) return;
+            int cut = mediaId.lastIndexOf(':');
+            String listId = mediaId.substring(2, cut);
+            int trackId = Integer.parseInt(mediaId.substring(cut + 1));
+            List<JSONObject> list = listFor(listId);
+            int start = 0;
+            for (int i = 0; i < list.size(); i++) if (list.get(i).optInt("id") == trackId) start = i;
+            playQueue(ids(list), start, false);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** "Joue Daft Punk sur Audora" : l'artiste, sinon le titre ; rien de precis : tout en aleatoire. */
+    private void playFromSearch(String query) {
+        List<JSONObject> tracks = allTracks();
+        String q = query == null ? "" : Suggestions.key(query);
+        if (q.isEmpty()) {
+            playQueue(ids(tracks), 0, true);
+            return;
+        }
+        List<JSONObject> byArtist = new ArrayList<>(), byTitle = new ArrayList<>();
+        for (JSONObject t : tracks) {
+            String artist = Suggestions.key(t.optString("artist")), title = Suggestions.key(t.optString("title"));
+            if (!artist.isEmpty() && (artist.contains(q) || q.contains(artist))) byArtist.add(t);
+            else if (!title.isEmpty() && (title.contains(q) || q.contains(title))) byTitle.add(t);
+        }
+        if (!byArtist.isEmpty()) playQueue(ids(byArtist), 0, true);
+        else if (!byTitle.isEmpty()) playQueue(ids(byTitle), 0, false);
+        else playQueue(ids(tracks), 0, true);
     }
 
     @Override
@@ -988,10 +1141,12 @@ public class PlayerService extends Service implements AudioManager.OnAudioFocusC
         session.setPlaybackState(new PlaybackState.Builder()
                 .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
                         | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                        | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP)
+                        | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP
+                        | PlaybackState.ACTION_PLAY_FROM_MEDIA_ID | PlaybackState.ACTION_PLAY_FROM_SEARCH)
                 .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position, playing ? 1f : 0f)
                 .build());
         if (foreground) getSystemService(NotificationManager.class).notify(NOTIFICATION_ID, buildNotification());
+        PlayerWidget.update(this, currentTrack(), playing, currentArt);
         Listener l = listener;
         if (l != null) l.onPlayerState(state());
         hostReport();

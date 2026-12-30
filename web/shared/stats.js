@@ -230,5 +230,28 @@
     return year;
   }
 
-  global.AudoraStats = { compute, recap, recapYear, recapBannerYear, firstUse, periodRange, formatDuration, comparison, monthLabel, MONTHS, WEEKDAYS };
+  /** Recap resume pour l'envoyer a un ami (un message du relais fait au plus 4 Ko). */
+  function compactRecap(r, maxChars = 2400) {
+    const pick = (o, keys) => (o ? Object.fromEntries(keys.filter((k) => o[k] != null).map((k) => [k, o[k]])) : null);
+    const cut = (text) => (typeof text === "string" && text.length > 80 ? `${text.slice(0, 79)}…` : text);
+    let sizes = [5, 5, 6, 3];
+    for (;;) {
+      const [tracks, artists, genres, discoveries] = sizes;
+      const c = {
+        year: r.year, mini: !!r.mini, seconds: Math.round(r.seconds || 0), plays: r.plays || 0, downloadCount: r.downloadCount || 0,
+        comparison: r.comparison || "", favoriteHour: r.favoriteHour ?? null, bluetoothDevices: r.bluetoothDevices || 0,
+        busiestMonth: pick(r.busiestMonth, ["label", "seconds", "count"]),
+        topBluetooth: pick(r.topBluetooth, ["name", "share"]),
+        profile: pick(r.profile, ["name", "text"]),
+        topTracks: (r.topTracks || []).slice(0, tracks).map((t) => ({ ...pick(t, ["count"]), title: cut(t.title), artist: cut(t.artist) })),
+        topArtists: (r.topArtists || []).slice(0, artists).map((a) => ({ ...pick(a, ["seconds", "count"]), name: cut(a.name) })),
+        genres: (r.genres || []).slice(0, genres).map((g) => pick(g, ["name", "share"])),
+        discoveries: (r.discoveries || []).slice(0, discoveries).map((a) => ({ ...pick(a, ["seconds"]), name: cut(a.name) })),
+      };
+      if (JSON.stringify(c).length <= maxChars || sizes.every((n) => n <= 1)) return c;
+      sizes = sizes.map((n) => Math.max(1, n - 1));
+    }
+  }
+
+  global.AudoraStats = { compute, recap, compactRecap, recapYear, recapBannerYear, firstUse, periodRange, formatDuration, comparison, monthLabel, MONTHS, WEEKDAYS };
 })(typeof window !== "undefined" ? window : globalThis);

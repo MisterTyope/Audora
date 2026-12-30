@@ -8,9 +8,10 @@
 // Rangées par genre sur l'accueil (le genre de chaque artiste est trouvé en arrière-plan).
 const GENRE_OTHER = "Autres";
 
-/** "Tes mix" : Mix du jour, mix par genre, Découvertes... (voir web/shared/mixes.js). */
+/** "Tes mix" : Mix du jour, Jamais écoutés, Ajoutés ce mois-ci... (voir web/shared/mixes.js). */
 function mixesShelfHTML(audio) {
-  const mixes = window.AudoraMixes ? AudoraMixes.buildMixes(audio) : [];
+  if (!STATS.listens && !STATS.loading) loadListens().then(() => { if (S.view.name === "home") refreshView(); });
+  const mixes = window.AudoraMixes ? AudoraMixes.buildMixes(audio, { listens: STATS.listens || [] }) : [];
   if (!mixes.length) return "";
   return `<section class="section"><h2 class="section-title">Tes mix <span class="muted" style="font:500 14px var(--font-body)">renouvelés chaque jour</span></h2>
     <div class="shelf">${mixes.map((m) => {
@@ -115,6 +116,7 @@ VIEWS.songs = () => {
     <div class="list-toolbar">
       ${collectionActions(registerList("songs-all", audio))}
       <button class="btn" data-action="nav" data-view="duplicates">${icon("copy")}Doublons</button>
+      ${audio.some((t) => !t.cover) ? `<button class="btn" data-action="nav" data-view="covers">${icon("image")}Pochettes manquantes</button>` : ""}
       <input class="filter" id="songs-filter" type="search" placeholder="Filtrer les titres" value="${esc(S.songsUI.filter)}">
       <select class="select" id="songs-sort" aria-label="Trier">
         <option value="recent">Ajout récent</option>
@@ -791,7 +793,7 @@ function render() {
   const el = $("#view");
   el.innerHTML = (VIEWS[S.view.name] || VIEWS.home)(S.view.param);
   MOUNTS[S.view.name]?.(el, S.view.param);
-  const navView = { artist: "artists", album: "albums", duplicates: "songs", trim: "settings" }[S.view.name] || S.view.name;
+  const navView = { artist: "artists", album: "albums", duplicates: "songs", covers: "songs", trim: "settings" }[S.view.name] || S.view.name;
   $$(".nav-item").forEach((b) => b.classList.toggle("active", b.dataset.view === navView));
   $$(".playlist-link").forEach((b) => b.classList.toggle("active", S.view.name === "playlist" && +b.dataset.id === S.view.param));
 }

@@ -185,3 +185,18 @@ def test_limite_du_relais_comptee_et_signalee(tmp_path):
         s.create_invite()
     assert s.state()["relay"]["limited"]
     assert [p["message"] for k, p in events if k == "toast"] == [social_mod.LIMIT_MESSAGE]  # prevenu une seule fois
+
+
+
+def test_recap_envoye_a_un_ami(people):
+    moi, frere, _, _, _, notes = people
+    befriend(moi, frere)
+    recap = {"year": 2026, "seconds": 360000, "topArtists": [{"name": "Daft Punk", "seconds": 9000}]}
+    mid = moi.share_recap([moi.state()["friends"][0]["id"]], recap)
+    got = frere.state()["recaps"]
+    assert [(r["mid"], r["from_name"], r["year"]) for r in got] == [(mid, "Moi", 2026)]
+    assert frere.recap(mid)["recap"] == recap
+    assert "Moi t'envoie son récap 2026 !" in notes["frere"]
+    assert moi.state()["recaps"] == []  # pas chez celui qui l'envoie
+    with pytest.raises(ValueError, match="trop long"):
+        moi.share_recap([moi.state()["friends"][0]["id"]], {"year": 2026, "x": "a" * 5000})

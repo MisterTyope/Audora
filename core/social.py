@@ -45,6 +45,8 @@ CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # sans 0/O ni 1/I : rien a c
 REACTIONS = {"like", "dislike", "downloaded"}
 EMOJIS = ["❤️", "🔥", "😂", "😍", "👏", "🎶"]
 MAX_ITEMS = 200
+MAX_RECAPS = 30
+RECAP_MAX_CHARS = 2600  # un message ntfy.sh fait au plus 4 Ko, chiffrement compris
 
 
 def _b64(data):
@@ -148,7 +150,7 @@ class Social:
             data = {}
         data.setdefault("me", {"id": secrets.token_hex(8), "name": default_name, "aliases": []})
         data.setdefault("device", secrets.token_hex(8))
-        for key in ("friends", "inbox", "sent", "session_invites"):
+        for key in ("friends", "inbox", "sent", "session_invites", "recaps"):
             data.setdefault(key, [])
         data.setdefault("since", 0)  # heure du dernier message recu (rattrapage apres une coupure)
         data.setdefault("seen", [])   # derniers messages traites : jamais deux fois le meme
@@ -197,7 +199,8 @@ class Social:
                        for i in self.data["session_invites"] if now - i["received"] < SESSION_INVITE_TTL]
             return {"me": {"name": self.data["me"]["name"]}, "friends": friends,
                     "inbox": self.data["inbox"][:MAX_ITEMS], "sent": self.data["sent"][:MAX_ITEMS],
-                    "session": session, "session_invites": invites, "emojis": EMOJIS, "relay": self.relay_usage()}
+                    "session": session, "session_invites": invites, "emojis": EMOJIS, "relay": self.relay_usage(),
+                    "recaps": [{k: r[k] for k in ("mid", "from_name", "year", "received")} for r in self.data["recaps"]]}
 
     def set_name(self, name):
         name = " ".join((name or "").split())[:40]
@@ -374,6 +377,26 @@ class Social:
         self._changed()
         return mid
 
+    def share_recap(self, fids, recap):
+        """Envoie son recap de l'annee (deja resume : web/shared/stats.js, compactRecap)."""
+        if not isinstance(recap, dict) or not recap.get("year"):
+            raise ValueError("Récap inconnu.")
+        if len(json.dumps(recap, ensure_ascii=False)) > RECAP_MAX_CHARS:
+            raise ValueError("Ce récap est trop long pour être envoyé.")
+        fids = [fid for fid in fids if (self._friend(fid) or {}).get("confirmed")]
+        if not fids:
+            raise ValueError("Choisis au moins un ami.")
+        mid = secrets.token_hex(8)
+        for fid in fids:
+            self._send_friend(fid, "recap", mid=mid, recap=recap)
+        return mid
+
+    def recap(self, mid):
+        """Recap recu d'un ami (pour le regarder en story)."""
+        with self._lock:
+            item = next((r for r in self.data["recaps"] if r["mid"] == mid), None)
+            return dict(item) if item else None
+
     def react(self, mid, value):
         if value not in REACTIONS:
             raise ValueError("Réaction inconnue.")
@@ -528,6 +551,19 @@ class Social:
                 self._save()
             if not was:
                 self._notify(f"{name} a accepté ton invitation : vous êtes amis sur Audora.")
+        elif kind == "recap":
+            recap, mid = msg.get("recap"), str(msg.get("mid") or "")
+            if mine or not isinstance(recap, dict) or not str(recap.get("year") or "").isdigit():
+                return
+            with self._lock:
+                if any(r["mid"] == mid for r in self.data["recaps"]):
+                    return
+                self.data["recaps"].insert(0, {"mid": mid, "fid": friend["id"], "from_name": name,
+                                               "year": int(recap["year"]), "recap": recap, "received": time.time()})
+                del self.data["recaps"][MAX_RECAPS:]
+                self._save()
+            if age < MESSAGE_TTL:
+                self._notify(f"{name} t'envoie son récap {int(recap['year'])} !")
         elif kind == "share":
             track = self._clean_track(msg.get("track"))
             mid = str(msg.get("mid") or "")

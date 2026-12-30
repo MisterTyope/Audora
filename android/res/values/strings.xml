@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Audora</string>
+    <string name="widget_description">Le titre en cours, avec précédent, lecture et suivant</string>
+    <string name="widget_idle">Touche pour lancer la musique</string>
+    <string name="widget_cover">Pochette</string>
+    <string name="widget_prev">Précédent</string>
+    <string name="widget_toggle">Lecture ou pause</string>
+    <string name="widget_next">Suivant</string>
+</resources>

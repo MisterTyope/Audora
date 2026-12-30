@@ -596,6 +596,7 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .menu svg.ico { width: 18px; height: 18px; color: var(--text-2); }
 .menu button.danger svg.ico { color: var(--danger); }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
+.menu-title { display: flex; align-items: center; gap: 10px; padding: 8px 12px 6px; font-size: 13px; font-weight: 600; color: var(--text-2); }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 70; background: rgb(10 7 14 / .6); display: grid; place-items: center; animation: fade .15s; }
 @keyframes fade { from { opacity: 0; } }
@@ -879,3 +880,17 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .deck-done svg.ico { width: 40px; height: 40px; color: var(--accent); }
 .deck-end-actions { display: flex; gap: 10px; justify-content: center; margin-top: 18px; }
 @media (prefers-reduced-motion: reduce) { .deck-card { transition: none; animation: none; } }
+.covers-list { display: flex; flex-direction: column; gap: 8px; }
+.cover-row { padding: 10px 14px; }
+.cover-row-head { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; }
+.cover-row-head .cover { width: 48px; height: 48px; }
+.cover-choices { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+.cover-choice { display: flex; flex-direction: column; gap: 4px; padding: 6px; border-radius: 10px; text-align: left; color: var(--text); border: 1px solid transparent; }
+.cover-choice:hover { border-color: var(--accent); background: var(--raise); }
+.cover-choice img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 6px; display: block; }
+.cover-choice span { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cover-choice small { font-size: 11px; color: var(--text-2); }
+.recap-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 14px; }
+.recap-badge { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font: 800 13px var(--font-display);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #000)); color: #fff; }
+.story-from { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .75); z-index: 2; pointer-events: none; }

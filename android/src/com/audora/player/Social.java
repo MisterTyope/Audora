@@ -76,7 +76,7 @@ public final class Social {
                 data.put("me", new JSONObject().put("id", hex(8)).put("name", deviceName()).put("aliases", new JSONArray()));
             }
             if (!data.has("device")) data.put("device", hex(8));
-            for (String key : new String[]{"friends", "inbox", "sent", "session_invites", "seen", "removed_friends"}) {
+            for (String key : new String[]{"friends", "inbox", "sent", "session_invites", "seen", "removed_friends", "recaps"}) {
                 if (!data.has(key)) data.put(key, new JSONArray());
             }
             if (!data.has("since")) data.put("since", 0);
@@ -336,6 +336,13 @@ public final class Social {
             JSONArray emojis = new JSONArray();
             for (String e : EMOJIS) emojis.put(e);
             s.put("emojis", emojis);
+            JSONArray recaps = new JSONArray(), saved = data.optJSONArray("recaps");
+            for (int i = 0; saved != null && i < saved.length(); i++) {
+                JSONObject r = saved.getJSONObject(i);
+                recaps.put(new JSONObject().put("mid", r.optString("mid")).put("from_name", r.optString("from_name"))
+                        .put("year", r.optInt("year")).put("received", r.optDouble("received")));
+            }
+            s.put("recaps", recaps);
             JSONObject usage = usageToday();
             s.put("relay", new JSONObject().put("count", usage.optInt("count")).put("limit", DAILY_LIMIT).put("limited", usage.optBoolean("limited")));
         } catch (Exception ignored) {
@@ -447,6 +454,27 @@ public final class Social {
 
     private static String trim(String s, int max) {
         return s == null ? "" : s.length() > max ? s.substring(0, max) : s;
+    }
+
+    /** Envoie son recap de l'annee (deja resume : web/shared/stats.js, compactRecap). */
+    String shareRecap(JSONArray fids, JSONObject recap) throws Exception {
+        if (recap == null || recap.optInt("year") == 0) throw new Exception("Récap inconnu.");
+        if (recap.toString().length() > 2600) throw new Exception("Ce récap est trop long pour être envoyé.");
+        List<String> ok = new ArrayList<>();
+        for (int i = 0; i < fids.length(); i++) {
+            JSONObject f = friend(fids.optString(i));
+            if (f != null && f.optBoolean("confirmed")) ok.add(f.optString("id"));
+        }
+        if (ok.isEmpty()) throw new Exception("Choisis au moins un ami.");
+        String mid = hex(8);
+        for (String fid : ok) sendFriend(fid, envelope("recap").put("mid", mid).put("recap", recap));
+        return mid;
+    }
+
+    /** Recap recu d'un ami (pour le regarder en story). */
+    synchronized JSONObject recap(String mid) {
+        JSONObject r = findByMid("recaps", mid);
+        return r == null ? new JSONObject() : r;
     }
 
     String share(JSONArray fids, JSONObject track, String note) throws Exception {
@@ -709,6 +737,19 @@ public final class Social {
                 save();
             }
             if (!was) notify(name + " a accepté ton invitation : vous êtes amis sur Audora.");
+        } else if ("recap".equals(type)) {
+            JSONObject recap = msg.optJSONObject("recap");
+            String mid = msg.optString("mid");
+            if (mine || recap == null || recap.optInt("year") == 0) return;
+            synchronized (this) {
+                if (findByMid("recaps", mid) != null) return;
+                JSONArray list = data.optJSONArray("recaps");
+                insertFirst(list, new JSONObject().put("mid", mid).put("fid", friend.optString("id")).put("from_name", name)
+                        .put("year", recap.optInt("year")).put("recap", recap).put("received", System.currentTimeMillis() / 1000.0));
+                while (list.length() > 30) list.remove(list.length() - 1);
+                save();
+            }
+            if (age < MESSAGE_TTL) notify(name + " t'envoie son récap " + recap.optInt("year") + " !");
         } else if ("share".equals(type)) {
             JSONObject track = cleanTrack(msg.optJSONObject("track"));
             String mid = msg.optString("mid");

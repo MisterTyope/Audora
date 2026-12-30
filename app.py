@@ -67,12 +67,13 @@ from core import lyrics as lyrics_mod
 from core.lyrics import LyricsFinder, lyrics_for
 from core.mini import MiniPlayer
 from core import startup
+from core import genres
 from core.genres import FAMILY_ORDER, CoverFinder, GenreFinder
 from core.trim import LibraryTrimmer
 from core.updater import Updater, enabled as updater_enabled
 from core.version import VERSION
 from core.phone import PhoneSync
-from core.social import Social
+from core.social import RelayLimit, Social
 from core.suggestions import UNAVAILABLE, Suggestions, track_key
 from core.server import start_server
 from core.taskbar import THUMB_ACTIONS, Taskbar
@@ -276,6 +277,12 @@ class Api:
             track = yt or {}
         return self._relay_call(self._app.social.share, list(fids or []), track, note)
 
+    def social_share_recap(self, fids, recap):
+        return self._relay_call(self._app.social.share_recap, list(fids or []), recap)
+
+    def social_recap(self, mid):
+        return self._app.social.recap(str(mid))
+
     def social_react(self, mid, value):
         return self._relay_call(self._app.social.react, str(mid), str(value))
 
@@ -312,6 +319,8 @@ class Api:
             return fn(*args)
         except ValueError:
             raise
+        except RelayLimit as exc:
+            raise ValueError(str(exc))  # limite du jour de ntfy.sh : message clair
         except Exception as exc:
             journal.log.warning("Amis : relais injoignable (%s)", exc)
             raise ValueError("Impossible de joindre le relais des amis : vérifie ta connexion à internet.")
@@ -535,6 +544,23 @@ class Api:
 
     def trim_apply(self, selection):
         return self._app.trimmer.apply(selection)
+
+    # --- Pochettes manquantes : choisir parmi celles trouvees chez Deezer et iTunes ---
+
+    def missing_covers(self):
+        return self._app.library.missing_covers()
+
+    def cover_candidates(self, track_id):
+        track = next((t for t in self._app.library.missing_covers() if t["id"] == int(track_id)), None)
+        if not track:
+            return []
+        return genres.cover_candidates(track["artist"], track["title"])
+
+    def apply_cover(self, track_id, url):
+        data = genres.download_cover(str(url))
+        self._app.library.set_found_cover(int(track_id), data)
+        self._app.emit("library_changed")
+        self._app.emit("phone_changed", None)
 
     def find_duplicates(self):
         return self._app.library.find_duplicates(self._app.config.get("library_folder"))

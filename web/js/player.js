@@ -157,7 +157,7 @@ function upcomingIndex() {
 /** Appelé à chaque avancée de la lecture : démarre le fondu quand la fin approche. */
 function crossfadeTick() {
   const seconds = crossfadeSeconds();
-  if (!seconds || fade || media.paused || seeking) return;
+  if (!seconds || fade || media.paused || seeking || SLEEP.endOfTrack) return;  // minuterie "fin du titre" : pas de fondu
   const remaining = media.duration - media.currentTime;
   if (!isFinite(remaining) || remaining > seconds || media.duration < seconds * 3) return;
   const index = upcomingIndex();
@@ -652,7 +652,7 @@ function bindPlayer() {
     saveSession();
   });
   media.addEventListener("seeking", () => { if (fade) cancelCrossfade(); });
-  media.addEventListener("ended", () => (fade ? finishCrossfade() : next(true)));
+  media.addEventListener("ended", () => (SLEEP.endOfTrack ? sleepNow() : fade ? finishCrossfade() : next(true)));
   media.addEventListener("error", () => {
     if (!media.getAttribute("src")) return;
     errorStreak++;

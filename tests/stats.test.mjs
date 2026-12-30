@@ -107,3 +107,15 @@ test("extraits des suggestions comptes a part", () => {
   assert.ok(!s.topArtists.some((a) => a.name === "Lara Fabian"));
   assert.deepEqual(s.suggestions, { previews: 3, seconds: 45, kept: 1, dismissed: 1, later: 1 });
 });
+
+test("récap résumé pour un ami : petit, même avec des noms très longs", () => {
+  const long = "x".repeat(300);
+  const r = { year: 2026, seconds: 123456.7, plays: 900, comparison: "soit 1,4 jours", topTracks: Array.from({ length: 10 }, (_, i) => ({ tid: i, title: long, artist: long, count: 9 })),
+    topArtists: Array.from({ length: 10 }, () => ({ name: long, seconds: 5000 })), genres: [{ name: "Pop", share: 0.5, seconds: 9 }],
+    discoveries: [{ name: long, seconds: 3 }], profile: { name: "Fidèle", text: "Tu restes fidèle." } };
+  const c = globalThis.AudoraStats.compactRecap(r);
+  assert.ok(JSON.stringify(c).length <= 2400);
+  assert.equal(c.year, 2026);
+  assert.ok(c.topTracks.length >= 1 && !("tid" in c.topTracks[0]));
+  assert.equal(c.profile.name, "Fidèle");
+});

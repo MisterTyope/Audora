@@ -221,9 +221,9 @@ function emptyLibrary() {
 const VIEWS = {};
 const MOUNTS = {};
 
-// "Tes mix" : Mix du jour, mix par genre, Découvertes... (calculés sur le téléphone, même code que le PC).
+// "Tes mix" : Mix du jour, Jamais écoutés, Ajoutés ce mois-ci... (calculés sur le téléphone, même code que le PC).
 function mixesShelfHTML(tracks) {
-  const mixes = window.AudoraMixes ? AudoraMixes.buildMixes(tracks, { maxGenres: 3 }) : [];
+  const mixes = window.AudoraMixes ? AudoraMixes.buildMixes(tracks, { listens: statsListens() }) : [];
   if (!mixes.length) return "";
   return `<h2 class="section">Tes mix</h2><div class="shelf">${mixes.map((m) => {
     const key = register(`mix-${m.id}`, m.tracks);
@@ -1029,6 +1029,13 @@ VIEWS.friends = () => {
   const inbox = st.inbox || [];
   html += `<section class="settings-section"><h2>Reçus</h2>${inbox.length ? inbox.map(inboxHTML).join("")
     : `<p class="hint">Quand un ami t'envoie une musique, elle arrive ici : écoute un extrait, télécharge-la, dis-lui si tu aimes.</p>`}</section>`;
+  const recaps = st.recaps || [];
+  if (recaps.length) {
+    html += `<section class="settings-section"><h2>Récaps reçus</h2>${recaps.map((r) => `<div class="soc-card recap-row"><div class="recap-badge">${r.year}</div>
+      <div style="min-width:0"><div class="row-title">Le récap ${r.year} de ${esc(r.from_name)}</div>
+        <div class="row-sub">Reçu le ${new Date(r.received * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}</div></div>
+      <button class="btn primary small" data-action="open-friend-recap" data-mid="${esc(r.mid)}">Voir</button></div>`).join("")}</section>`;
+  }
   const sent = (st.sent || []).slice(0, 30);
   if (sent.length) html += `<section class="settings-section"><h2>Envoyés</h2>${sent.map(sentHTML).join("")}</section>`;
   const friends = st.friends || [];
@@ -1331,8 +1338,13 @@ const story = { slides: [], index: 0, timer: null, data: null };
 const SLIDE_MS = 6500;
 
 function openRecap(year) {
-  const r = ST.recap(statsListens(), S.lib.tracks, year);
+  startStory(ST.recap(statsListens(), S.lib.tracks, year));
+}
+
+/** Récap reçu d'un ami : même story, avec son nom. */
+function startStory(r, from = null) {
   story.data = r;
+  story.from = from;
   story.slides = recapSlides(r);
   story.index = 0;
   let root = $("#story");
@@ -1356,7 +1368,7 @@ function recapSlides(r) {
   const coverOf = (t) => { const x = t && t.tid != null ? S.byId.get(t.tid) : null; return x?.cover ? `<img src="/cover/${x.id}?v=${x.mtime || 0}" alt="">` : ""; };
   const artistCover = (name) => { const x = S.lib.tracks.find((t) => t.artist === name && t.cover); return x ? `<img src="/cover/${x.id}?v=${x.mtime || 0}" alt="">` : ""; };
   const named = (r.genres || []).filter((g) => g.name !== "Autres");
-  const slides = [`<div class="story-kicker">${r.mini ? "Ton mini-récap" : "Ton récap"}</div><h1 class="story-big">${r.year}<br>en musique</h1>
+  const slides = [`<div class="story-kicker">${story.from ? `Le récap de ${esc(story.from)}` : r.mini ? "Ton mini-récap" : "Ton récap"}</div><h1 class="story-big">${r.year}<br>en musique</h1>
     <p>${r.mini ? "Les statistiques détaillées arrivent cette année : voici déjà ce qu'Audora sait de ton année." : "Prêt ? Voici ton année."}</p>`];
   if (r.mini) {
     slides.push(`<div class="story-kicker">Tu as téléchargé</div><h1 class="story-big">${r.downloadCount}</h1><p>titres en ${r.year}${r.busiestMonth ? `, surtout en ${esc(r.busiestMonth.label.split(" ")[0])}` : ""}.</p>`);
@@ -1375,7 +1387,9 @@ function recapSlides(r) {
   if (!r.mini && r.topBluetooth) slides.push(`<div class="story-kicker">Ton fidèle compagnon</div><h1 class="story-mid">${esc(r.topBluetooth.name)}</h1><p>${pct(r.topBluetooth.share)} de ta musique est passée par lui${r.bluetoothDevices > 1 ? `, parmi ${r.bluetoothDevices} appareils Bluetooth` : ""}.</p>`);
   if (r.profile) slides.push(`<div class="story-kicker">Ton profil d'auditeur</div><h1 class="story-mid">${esc(r.profile.name)}</h1><p>${esc(r.profile.text)}</p>`);
   slides.push(`<div class="story-kicker">Ta carte ${r.year}</div><canvas id="recap-canvas" width="1080" height="1920"></canvas>
-    <div class="story-actions"><button class="btn primary" data-action="recap-share">${icon("send")}Partager</button><button class="btn" data-action="recap-close">Fermer</button></div>`);
+    <div class="story-actions"><button class="btn primary" data-action="recap-share">${icon("send")}Partager</button>
+      ${!story.from && A.social && confirmedFriends().length ? `<button class="btn" data-action="recap-send">${icon("users")}À un ami</button>` : ""}
+      <button class="btn" data-action="recap-close">Fermer</button></div>`);
   return slides;
 }
 
@@ -1384,6 +1398,7 @@ function showSlide() {
   const last = story.index === story.slides.length - 1;
   $("#story").innerHTML = `<div class="story-progress">${story.slides.map((_, i) => `<span class="${i < story.index ? "done" : i === story.index ? "now" : ""}"><i style="animation-duration:${SLIDE_MS}ms"></i></span>`).join("")}</div>
     <button class="story-close icon-btn" data-action="recap-close" aria-label="Fermer">${icon("close")}</button>
+    ${story.from ? `<div class="story-from">Récap ${story.data.year} de ${esc(story.from)}</div>` : ""}
     <div class="story-slide">${story.slides[story.index]}</div>
     ${last ? "" : `<button class="story-nav prev" data-action="recap-prev" aria-label="Précédent"></button><button class="story-nav next" data-action="recap-next" aria-label="Suivant"></button>`}`;
   if (last) drawRecapCard($("#recap-canvas"), story.data);
@@ -1449,6 +1464,16 @@ const statsActions = {
   "recap-close": () => closeRecap(),
   "recap-next": () => { if (story.index < story.slides.length - 1) { story.index++; showSlide(); } },
   "recap-prev": () => { if (story.index > 0) { story.index--; showSlide(); } },
+  "recap-send": () => pickFriendsSheet(`Envoyer ton récap ${story.data.year}`, "Envoyer", false, async (fids) => {
+    try {
+      await social("share_recap", fids, ST.compactRecap(story.data));
+      toast(fids.length > 1 ? "Récap envoyé à tes amis" : "Récap envoyé");
+    } catch (e) { toast(e.message || "Envoi impossible", "error"); }
+  }),
+  "open-friend-recap": async (el) => {
+    const item = await social("recap", el.dataset.mid).catch(() => null);
+    if (item?.recap) startStory(item.recap, item.from_name);
+  },
   "recap-share": () => {
     const canvas = $("#recap-canvas");
     if (canvas && A.shareImage) A.shareImage(canvas.toDataURL("image/png"), `Audora - recap ${story.data.year}.png`);

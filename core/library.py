@@ -445,6 +445,12 @@ class Library:
 
     # --- Pochettes manquantes ---
 
+    def missing_covers(self):
+        """Tous les titres audio encore sans pochette (page "Pochettes manquantes")."""
+        return [dict(r) for r in self._all(
+            "SELECT id, title, artist, album FROM tracks WHERE kind = 'audio' AND (cover IS NULL OR cover = '') "
+            "ORDER BY artist COLLATE NOCASE, title COLLATE NOCASE")]
+
     def tracks_without_cover(self):
         """Titres audio sans pochette, jamais cherches, dont on connait l'artiste."""
         return self._all(

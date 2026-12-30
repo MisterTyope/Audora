@@ -58,6 +58,15 @@ VIEWS.friends = () => {
     ? `<div class="share-list">${inbox.map(inboxRowHTML).join("")}</div>`
     : `<p class="muted">Quand un ami t'envoie une musique, elle arrive ici : écoute un extrait, télécharge-la, dis-lui si tu aimes.</p>`}</section>`;
 
+  const recaps = st.recaps || [];
+  if (recaps.length) {
+    html += `<section class="section"><h2 class="section-title">${icon("sparkle")}Récaps reçus</h2><div class="share-list">${recaps.map((r) => `
+      <div class="panel share-row recap-row"><div class="recap-badge">${r.year}</div>
+        <div style="min-width:0"><div class="row-title">Le récap ${r.year} de ${esc(r.from_name)}</div>
+          <div class="row-sub">Reçu le ${new Date(r.received * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}</div></div>
+        <button class="btn primary small" data-action="open-friend-recap" data-mid="${esc(r.mid)}">${icon("play")}Voir</button></div>`).join("")}</div></section>`;
+  }
+
   const sent = st.sent || [];
   if (sent.length) html += `<section class="section"><h2 class="section-title">Envoyés</h2><div class="share-list">${sent.slice(0, 50).map(sentRowHTML).join("")}</div></section>`;
 

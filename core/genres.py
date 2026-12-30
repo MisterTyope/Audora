@@ -105,6 +105,77 @@ def find_cover(artist, title):
     return None
 
 
+def _same(name, wanted):
+    return bool(name and wanted and (name == wanted or name in wanted or wanted in name))
+
+
+def itunes_cover(artist, title, get=None):
+    """Pochette de secours (iTunes, 1000 x 1000) quand Deezer n'a rien. Artiste ET titre verifies."""
+    get = get or _get
+    wanted_artist = _key(split_artists(artist)[0] or artist)
+    wanted_title = _key(_simple_title(title))
+    if not wanted_artist or not wanted_title:
+        return None
+    query = urllib.parse.quote(f"{artist} {_simple_title(title)}")
+    for track in get(f"https://itunes.apple.com/search?entity=song&limit=8&country=FR&term={query}").get("results") or []:
+        if _same(_key(track.get("artistName")), wanted_artist) and _same(_key(_simple_title(track.get("trackName") or "")), wanted_title):
+            art = track.get("artworkUrl100") or ""
+            return art.replace("100x100bb", "1000x1000bb") or None
+    return None
+
+
+def cover_candidates(artist, title, get=None, limit=8):
+    """Pochettes possibles pour un titre, a choisir a la main (recherche plus large que find_cover).
+    [{"url", "thumb", "label", "source"}], les plus probables d'abord."""
+    get = get or _get
+    simple = _simple_title(title)
+    wanted_artist = _key(split_artists(artist)[0] or artist)
+    found, seen = [], set()
+
+    def add(url, thumb, label, source, score):
+        if url and url not in seen:
+            seen.add(url)
+            found.append({"url": url, "thumb": thumb or url, "label": label, "source": source, "score": score})
+
+    queries = [f"{artist} {simple}", simple] if artist and artist != "Artiste inconnu" else [simple]
+    for q in queries:
+        try:
+            for t in get("https://api.deezer.com/search?limit=8&q=" + urllib.parse.quote(q)).get("data") or []:
+                album = t.get("album") or {}
+                name = (t.get("artist") or {}).get("name") or ""
+                add(album.get("cover_xl") or album.get("cover_big"), album.get("cover_medium"),
+                    f"{album.get('title') or t.get('title')} · {name}", "Deezer", 2 if _same(_key(name), wanted_artist) else 0)
+            time.sleep(_PAUSE)
+        except Exception as exc:
+            logging.getLogger("audora").info("Pochettes Deezer : %s", exc)
+        try:
+            for t in get("https://itunes.apple.com/search?entity=song&limit=8&country=FR&term=" + urllib.parse.quote(q)).get("results") or []:
+                art = t.get("artworkUrl100") or ""
+                name = t.get("artistName") or ""
+                add(art.replace("100x100bb", "1000x1000bb"), art.replace("100x100bb", "250x250bb"),
+                    f"{t.get('collectionName') or t.get('trackName')} · {name}", "iTunes", 1 if _same(_key(name), wanted_artist) else 0)
+        except Exception as exc:
+            logging.getLogger("audora").info("Pochettes iTunes : %s", exc)
+    found.sort(key=lambda c: -c["score"])  # tri stable : l'ordre des services est garde a score egal
+    return [{k: c[k] for k in ("url", "thumb", "label", "source")} for c in found[:limit]]
+
+
+COVER_HOSTS = ("dzcdn.net", "deezer.com", "mzstatic.com")
+
+
+def download_cover(url):
+    """Image d'une pochette choisie (seulement chez Deezer ou Apple)."""
+    host = urllib.parse.urlparse(url or "").hostname or ""
+    if not url.startswith("https://") or not any(host == h or host.endswith("." + h) for h in COVER_HOSTS):
+        raise ValueError("Adresse de pochette inattendue.")
+    request = urllib.request.Request(url, headers={"User-Agent": "Audora"})
+    with urllib.request.urlopen(request, timeout=15) as response:
+        data = response.read(8 * 1024 * 1024)
+    if not data.startswith(b"\xff\xd8") and not data.startswith(b"\x89PNG"):
+        raise ValueError("Ce n'est pas une image.")
+    return data
+
+
 class CoverFinder:
     """Cherche en arriere-plan les pochettes manquantes (une seule tentative par titre)."""
 
@@ -128,6 +199,11 @@ class CoverFinder:
                 try:
                     url = find_cover(track["artist"], track["title"])
                     time.sleep(_PAUSE)
+                    if not url:
+                        try:
+                            url = itunes_cover(track["artist"], track["title"])  # secours quand Deezer n'a rien
+                        except Exception as exc:
+                            logging.getLogger("audora").info("iTunes injoignable : %s", exc)
                     data = None
                     if url:
                         request = urllib.request.Request(url, headers={"User-Agent": "Audora"})

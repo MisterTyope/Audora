@@ -830,6 +830,8 @@ public class MainActivity extends Activity implements PlayerService.Listener {
                         case "join": result = s.joinInvite(args.optString(0)); break;
                         case "remove_friend": s.removeFriend(args.optString(0)); break;
                         case "share": result = s.share(args.optJSONArray(0), args.optJSONObject(1), args.optString(2)); break;
+                        case "share_recap": result = s.shareRecap(args.optJSONArray(0), args.optJSONObject(1)); break;
+                        case "recap": result = s.recap(args.optString(0)); break;
                         case "react": s.react(args.optString(0), args.optString(1)); break;
                         case "dismiss": s.dismiss(args.optString(0)); break;
                         case "start_session": s.startSession(args.optJSONArray(0)); result = s.state(); break;
