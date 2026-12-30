@@ -19,18 +19,21 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
 - **Recherche YouTube intégrée**, avec un aperçu de 30 secondes avant de télécharger.
 - **MP3 en qualité maximale** ou **vidéo** (de la meilleure qualité à 360p), titre par titre ou playlist entière.
 - **« Seulement la musique »** : les blancs et les passages parlés des clips sont coupés automatiquement.
-- **Pochette, artiste, genre et année** retrouvés tout seuls ; rangement par artiste.
+- **Pochette, artiste, genre et année** retrouvés tout seuls ; rangement par artiste. Pochette introuvable ?
+  La page **Pochettes manquantes** t'en propose plusieurs (Deezer, iTunes) : clique sur la bonne.
 - Une extension pour navigateur envoie la vidéo en cours de lecture vers Audora en un clic.
 - **Ta découverte de la semaine** : chaque lundi, 10 titres d'artistes proches de ce que tu écoutes, à
   parcourir en cartes : l'extrait de 30 s démarre tout seul, glisse à droite pour garder (téléchargé), à
   gauche pour passer. Aussi après un téléchargement et sur chaque page d'artiste (« Découvrir des titres
-  comme… », de la même époque si possible). Rien ne se télécharge sans ton accord.
+  comme… », de la même époque si possible). Erreur de manip ? **Annuler** ramène la carte, et la liste
+  **Titres refusés** permet de les réécouter ou de les remettre. Rien ne se télécharge sans ton accord.
 
 ### Écouter
 - Bibliothèque par **titres, artistes, albums, vidéos** et **playlists** (glisser-déposer pour les ordonner).
-- **Mix du jour, radio** à partir d'un titre, **paroles synchronisées** (recalables à la demi-seconde).
+- **Tes mix**, renouvelés chaque jour : Mix du jour, Jamais écoutés, Ajoutés ce mois-ci, Tes 50 préférés
+  de l'année, Pépites oubliées. **Radio** à partir d'un titre, **paroles synchronisées** (recalables à la demi-seconde).
 - **Volume égalisé** entre les morceaux, **fondu enchaîné**, **mode Spatial**.
-- **Mini-lecteur flottant**, commandes depuis la barre des tâches et les touches multimédia.
+- **Mini-lecteur flottant**, commandes depuis la barre des tâches et les touches multimédia, **minuterie de sommeil**.
 - Thèmes au choix, dont **Caméléon** qui prend la couleur de la pochette en cours.
 
 ### Sur le téléphone
@@ -38,18 +41,23 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
 - **Cherche et télécharge directement sur le téléphone**, même au travail ou dans le métro :
   de retour à la maison, le PC remplace ces titres par sa version en qualité maximale.
 - Lecture écran éteint, commandes sur l'écran verrouillé, minuterie de sommeil, **sonneries** à partir d'un extrait.
+- **Widget** pour l'écran d'accueil (titre en cours, précédent, lecture, suivant).
+- **Android Auto** : ta musique dans la voiture (Tout en aléatoire, ajoutés récemment, les plus écoutés,
+  playlists, et « joue … sur Audora » à la voix). Audora ne venant pas du Play Store, active d'abord
+  *Sources inconnues* dans les paramètres pour les développeurs d'Android Auto.
 
 ### Avec tes amis
 - **Envoie une musique** à un ami : il écoute un extrait, la télécharge et te dit s'il aime ❤️ ou pas 👎.
 - **Écoutez ensemble**, chacun chez soi : celui qui lance la séance choisit la musique, les autres
   l'entendent au même moment, avec des réactions 🔥 😂 😍 en direct.
+- **Envoie ton récap de l'année** à un ami : il le regarde en story, comme le sien.
 - Sur PC comme sur téléphone, entre les deux, avec notifications instantanées sur le téléphone.
 
 ### Tes statistiques
 - **Temps d'écoute**, titres, artistes, albums et genres préférés, sur 7 jours, 30 jours, l'année ou depuis toujours.
 - **Tes habitudes** : heures et jours préférés, séries de jours d'écoute, découvertes, téléchargements par mois.
 - **Où tu écoutes** : PC ou téléphone, et sur quelles enceintes ou casques Bluetooth.
-- **Ton récap de l'année** en story, du 1er décembre à fin janvier, avec une carte image à partager.
+- **Ton récap de l'année** en story, du 15 décembre au 15 janvier, avec une carte image à partager.
 - Les mêmes chiffres sur le PC et le téléphone ; tout est calculé chez toi, rien ne part sur internet.
 
 ### Et aussi
