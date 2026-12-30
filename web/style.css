@@ -832,6 +832,10 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .deck-frame { width: min(420px, 94vw); max-height: 94vh; display: flex; flex-direction: column; gap: 16px; }
 .deck-head { display: flex; justify-content: space-between; align-items: center; color: #fff; }
 .deck-name { font: 800 20px var(--font-display); }
+.deck-tools { display: flex; align-items: center; gap: 8px; }
+.deck-volume { display: flex; align-items: center; gap: 8px; color: rgb(255 255 255 / .8); }
+.deck-volume svg.ico { width: 18px; height: 18px; }
+.deck-volume .slider { width: 110px; }
 .deck-count { font-size: 13px; opacity: .7; }
 .deck-card { position: relative; border-radius: 22px; overflow: hidden; background: var(--surface, var(--raise)); box-shadow: 0 24px 60px rgb(0 0 0 / .5);
   cursor: grab; touch-action: none; user-select: none; transition: transform .25s ease, opacity .25s ease; animation: deck-in .3s ease both; }

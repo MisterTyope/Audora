@@ -1485,7 +1485,8 @@ const statsActions = {
 
 const SUG = { weekly: null, deck: null, queue: [], busy: false, lastDownload: null, refused: null };
 const UNDO_GRACE_MS = 6000;  // un titre garde attend ce delai avant sa recherche YouTube : "Annuler" reste possible
-Object.assign(ICONS, { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>' });
+Object.assign(ICONS, { undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  volume: '<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>' });
 const native = (method, ...args) => new Promise((resolve, reject) => {
   const id = String(++requestSeq);
   pending.set(id, { resolve, reject });
@@ -1597,7 +1598,10 @@ function drawDeck() {
       <div class="deck-foot" id="deck-foot"></div>`;
   }
   root.innerHTML = `<div class="deck-head"><div><b>${esc(d.title)}</b><div class="hint">${s ? `${d.index + 1} / ${d.items.length}` : ""}</div></div>
-    <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div>${body}`;
+    <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div>
+    <label class="deck-volume">${icon("volume")}<input type="range" id="deck-volume" min="0" max="100" step="1" value="${Math.round(Math.cbrt(previewVolume()) * 100)}" aria-label="Volume des extraits"></label>${body}`;
+  const vol = $("#deck-volume");
+  if (vol) vol.addEventListener("input", () => setPreviewVolume(Math.pow(+vol.value / 100, 3)));
   drawDeckFoot();
   if (s) { swipe($("#deck-card")); playCard(s); } else { previewAudio.pause(); }
 }
@@ -1608,6 +1612,16 @@ function drawDeckFoot() {
   if (!foot) return;
   foot.innerHTML = last ? `<button class="deck-undo" data-action="deck-undo">${icon("undo")}Annuler « ${esc(last.s.title)} »</button>`
     : d?.items[d.index] ? `<p class="deck-hint">Glisse la carte : à droite pour garder, à gauche pour passer</p>` : "";
+}
+
+/** Volume des extraits (cartes, titres refusés), retenu d'une fois sur l'autre. Courbe douce comme sur le PC. */
+function previewVolume() {
+  try { const v = parseFloat(localStorage.getItem("audora_preview_volume")); return isFinite(v) ? Math.max(0, Math.min(1, v)) : 1; } catch { return 1; }
+}
+
+function setPreviewVolume(v) {
+  previewAudio.volume = v;
+  try { localStorage.setItem("audora_preview_volume", String(v)); } catch { /* stockage indisponible */ }
 }
 
 /** Statistiques : l'extrait de la carte qui s'en va (temps ecoute et choix), compte a part. */
@@ -1635,6 +1649,7 @@ async function playCard(s) {
   }
   if (!s.preview) return;
   previewAudio.src = s.preview;  // extrait de 30 s fourni par Deezer : rien ne passe par YouTube
+  previewAudio.volume = previewVolume();
   previewAudio.ontimeupdate = () => {
     const bar = $("#deck-progress");
     if (bar && previewAudio.duration) bar.style.width = `${(previewAudio.currentTime / previewAudio.duration) * 100}%`;
@@ -1843,6 +1858,7 @@ async function playRefused(t) {
   r.loading = false;
   if (!url) { r.playing = null; toast("Pas d'extrait disponible pour ce titre", "error"); refresh(); return; }
   previewAudio.src = url;
+  previewAudio.volume = previewVolume();
   previewAudio.onended = () => { if (r.playing === t) { r.playing = null; if (S.view.name === "refused") refresh(); } };
   previewAudio.play().catch(() => {});
   refresh();

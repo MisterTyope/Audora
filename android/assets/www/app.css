@@ -411,3 +411,6 @@ body.reordering { user-select: none; -webkit-user-select: none; }
 .recap-badge { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font-weight: 800; font-size: 13px;
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #000)); color: #fff; }
 .story-from { position: absolute; top: calc(48px + env(safe-area-inset-top)); left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .75); z-index: 2; pointer-events: none; }
+.deck-volume { display: flex; align-items: center; gap: 10px; padding: 0 4px; color: var(--text-2); }
+.deck-volume svg.ico { width: 20px; height: 20px; flex: none; }
+.deck-volume input { flex: 1; accent-color: var(--accent); }

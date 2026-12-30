@@ -122,7 +122,10 @@ function renderDeck() {
   }
   root.innerHTML = `<div class="deck-frame"><div class="deck-head"><div><div class="deck-name">${esc(d.title)}</div>
       <div class="deck-count">${s ? `${d.index + 1} / ${d.items.length}` : ""}</div></div>
-      <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div>${body}</div>`;
+      <div class="deck-tools"><label class="deck-volume" title="Volume (molette pour doser)">${icon("volume")}
+        <input type="range" class="slider" id="deck-volume" min="0" max="1000" step="1" value="${$("#volume").value}" aria-label="Volume"></label>
+      <button class="icon-btn" data-action="deck-close" aria-label="Fermer">${icon("close")}</button></div></div>${body}</div>`;
+  bindDeckVolume();
   renderDeckFoot();
   if (s) {
     bindSwipe($("#deck-card"));
@@ -182,6 +185,24 @@ function stopDeckPreview() {
     previewAudio.pause();
     previewAudio.removeAttribute("src");
   }
+}
+
+/** Volume dans les cartes : le meme que celui du lecteur (la barre de lecture est cachee dessous). */
+function bindDeckVolume() {
+  const slider = $("#deck-volume");
+  if (!slider) return;
+  const apply = (pos) => {
+    setVolumePosition(pos);
+    slider.value = $("#volume").value;
+    setSliderFill(slider, slider.value / VOLUME_MAX_POS);
+    previewAudio.volume = media.volume;
+  };
+  setSliderFill(slider, slider.value / VOLUME_MAX_POS);
+  slider.addEventListener("input", () => apply(+slider.value));
+  slider.closest(".deck-volume").addEventListener("wheel", (e) => {
+    e.preventDefault();
+    apply(+slider.value + ((e.deltaY || e.deltaX) < 0 ? 1 : -1) * (e.shiftKey ? 4 : 20));
+  }, { passive: false });
 }
 
 /** Glisser la carte a la souris : au-dela de 110 px, on decide. */
@@ -338,6 +359,7 @@ Object.assign(ACTIONS, {
 
 document.addEventListener("keydown", (e) => {
   if (!DISCOVER.deck || $("#deck")?.hidden !== false) return;
+  if (e.target.closest?.("input")) return;  // fleches sur le curseur de volume : pas de choix de carte
   const choice = { ArrowRight: "yes", ArrowLeft: "no", ArrowUp: "later" }[e.key];
   if (choice) { e.preventDefault(); decide(choice); }
   else if (e.key === "ArrowDown" || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z")) { e.preventDefault(); undoDecision(); }
