@@ -8,6 +8,7 @@ une page web (dossier web/) affichee dans une fenetre native par pywebview.
 import ctypes
 import json
 import os
+import re
 import subprocess
 import sys
 import threading
@@ -243,6 +244,11 @@ class Api:
             f.write(base64.b64decode(data))
         subprocess.Popen(["explorer", "/select,", path])
         return path
+
+    def open_youtube(self, video_id):
+        """Clip refuse dans Audora : on l'ouvre sur YouTube (seulement une adresse de video YouTube)."""
+        if re.fullmatch(r"[\w-]{11}", str(video_id or "")):
+            os.startfile(f"https://www.youtube.com/watch?v={video_id}")
 
     def open_project_page(self, which="projet"):
         """Page du projet sur GitHub (seules ces adresses peuvent etre ouvertes d'ici)."""

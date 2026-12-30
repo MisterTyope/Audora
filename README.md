@@ -34,6 +34,7 @@ partage-la avec tes amis. Gratuit, sans compte, sans publicité.
   de l'année, Pépites oubliées. **Radio** à partir d'un titre, **paroles synchronisées** (recalables à la demi-seconde).
 - **Volume égalisé** entre les morceaux, **fondu enchaîné**, **mode Spatial**.
 - **Mini-lecteur flottant**, commandes depuis la barre des tâches et les touches multimédia, **minuterie de sommeil**.
+- **Voir le clip** 🎥 du titre en cours (PC, en streaming depuis YouTube, rien n'est téléchargé) : à la fin du clip, la musique suivante enchaîne.
 - Thèmes au choix, dont **Caméléon** qui prend la couleur de la pochette en cours.
 
 ### Sur le téléphone

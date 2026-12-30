@@ -342,6 +342,7 @@ function updateNowPlaying() {
   chip.textContent = t ? (t.genre || "Choisir un genre") : "";
   chip.classList.toggle("empty", !t?.genre);
   $("#player-more").hidden = !t || !!t.remote;
+  updateClipButton();
   $("#player-cover").innerHTML = t ? coverHTML(t) : "";
   $("#np-title").textContent = t ? t.title : "";
   $("#np-artist").textContent = t ? t.artist : "";
