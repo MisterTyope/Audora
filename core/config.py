@@ -130,6 +130,7 @@ DEFAULTS = {
     "spatial": False,  # mode Spatial : image stereo elargie
     "crossfade": 0,  # fondu enchaine en secondes (0 = desactive)
     "phone_all_playlists": False,  # toutes les playlists vont sur le telephone automatiquement
+    "phone_auto_new": True,  # chaque nouvelle musique (MP3) part sur le telephone a la synchro suivante
     "phone_playlists_excluded": [],  # ... sauf celles retirees a la main
     "tray_hint_shown": False,
     "auto_update": True,
@@ -140,7 +141,7 @@ DEFAULTS = {
 
 # Cles que l'interface a le droit de modifier directement.
 EDITABLE_KEYS = {"format", "quality", "volume", "organize_by_artist", "session", "theme", "trim_audio",
-                 "normalize_volume", "crossfade", "spatial", "auto_update", "sidebar"}
+                 "normalize_volume", "crossfade", "spatial", "auto_update", "sidebar", "phone_auto_new"}
 
 
 class Config:

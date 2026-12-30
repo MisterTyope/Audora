@@ -91,6 +91,15 @@ class _CollectingLogger:
 
 
 class DownloadManager:
+    def _send_to_phone(self, job, added_ids):
+        """Demande venue du telephone, ou case "Envoyer sur le telephone" cochee (musiques seulement)."""
+        if not added_ids:
+            return
+        automatic = (job["format"] == "mp3" and self._get_config("phone_sync")
+                     and self._get_config("phone_auto_new") is not False)
+        if job["for_phone"] or automatic:
+            self._library.phone_add("track", added_ids)
+
     def __init__(self, library, get_config, emit, state_path=None, video_folder=None):
         self._video_folder = video_folder  # fonction : dossier des videos choisi dans les Reglages
         self._running = threading.Event()  # retire pendant le deplacement d'un dossier
@@ -408,8 +417,7 @@ class DownloadManager:
 
             if is_playlist_result and added_ids:
                 self._library.create_playlist(info.get("title") or "Playlist YouTube", added_ids)
-            if job["for_phone"] and added_ids:
-                self._library.phone_add("track", added_ids)  # demande depuis le telephone : on l'y envoie
+            self._send_to_phone(job, added_ids)
 
             if not added_ids:
                 raise RuntimeError(logger.errors[0] if logger.errors else "Aucun fichier n'a été téléchargé.")

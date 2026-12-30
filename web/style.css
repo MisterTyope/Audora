@@ -898,3 +898,4 @@ body.reordering, body.reordering * { cursor: grabbing !important; user-select: n
 .recap-badge { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; font: 800 13px var(--font-display);
   background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #000)); color: #fff; }
 .story-from { position: absolute; top: 34px; left: 0; right: 0; text-align: center; font-size: 13px; font-weight: 600; color: rgb(255 255 255 / .75); z-index: 2; pointer-events: none; }
+.dl-phone { margin-top: 12px; }

@@ -402,6 +402,11 @@ VIEWS.phone = () => {
         ${tracks.length ? `<button class="btn small danger section-action" data-action="phone-unsend-all">${icon("trash")}Retirer toutes les musiques du téléphone</button>` : ""}</h2>
       <p class="hint">Fais un clic droit sur un titre puis « Envoyer sur le téléphone », ou utilise le bouton sur une page d'artiste, d'album ou de playlist. Le téléphone récupère tout à sa prochaine synchro.</p>
       <div class="panel setting" style="margin-top:12px">
+        <div class="setting-text"><div class="setting-name">Nouvelles musiques, automatiquement</div>
+          <div class="setting-value">Chaque musique que tu télécharges part sur le téléphone à la prochaine synchro. Les vidéos restent sur le PC.</div></div>
+        <label class="check"><input type="checkbox" data-phone-auto-new${S.config?.phone_auto_new !== false ? " checked" : ""}>Activé</label>
+      </div>
+      <div class="panel setting" style="margin-top:12px">
         <div class="setting-text"><div class="setting-name">Toutes mes playlists, automatiquement</div>
           <div class="setting-value">Chaque playlist (et les prochaines que tu crées) part sur le téléphone avec ses musiques. Celles que tu retires à la main restent retirées.</div></div>
         <label class="check"><input type="checkbox" data-phone-all-playlists${ph.all_playlists ? " checked" : ""}>Activé</label>

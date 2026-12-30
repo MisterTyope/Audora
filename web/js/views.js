@@ -553,6 +553,8 @@ VIEWS.downloads = () => `
     <button type="button" class="btn" data-action="paste-dl">Coller</button>
     <button type="submit" class="btn primary">Analyser le lien</button>
   </form>
+  ${S.phone?.enabled ? `<label class="check dl-phone" title="Les nouvelles musiques partent sur le téléphone à la prochaine synchro (les vidéos restent sur le PC)">
+    <input type="checkbox" data-phone-auto-new${S.config?.phone_auto_new !== false ? " checked" : ""}>Envoyer sur le téléphone</label>` : ""}
   <div id="dl-link" style="margin-top:18px"></div>
   <div id="dl-suggest"></div>
   <section class="section">

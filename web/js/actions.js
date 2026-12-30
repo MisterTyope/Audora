@@ -319,6 +319,13 @@ document.addEventListener("change", async (e) => {
     if (el.type === "checkbox") renderLinkPanel(el.dataset.form);
     return;
   }
+  if (el.dataset.phoneAutoNew != null) {
+    await api("set_config", "phone_auto_new", el.checked);
+    S.config.phone_auto_new = el.checked;
+    $$("[data-phone-auto-new]").forEach((x) => (x.checked = el.checked));
+    toast(el.checked ? "Les nouvelles musiques iront sur le téléphone" : "Les nouvelles musiques restent sur le PC");
+    return;
+  }
   if (el.dataset.phoneAllPlaylists != null) {
     S.phone = await api("phone_all_playlists", el.checked);
     S.phone.items = S.phone.items || (await api("phone_state")).items;

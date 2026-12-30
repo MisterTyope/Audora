@@ -75,3 +75,25 @@ def test_lien_non_youtube_refuse(tmp_path):
     m = downloads.DownloadManager(None, lambda k: None, lambda *a: None, str(tmp_path / "f.json"))
     with pytest.raises(ValueError):
         m.add("https://exemple.com/video")
+
+
+
+def test_nouvelles_musiques_envoyees_sur_le_telephone_si_la_case_est_cochee():
+    from core.downloads import DownloadManager
+    sent = []
+
+    class Lib:
+        def phone_add(self, kind, ids):
+            sent.append((kind, list(ids)))
+
+    config = {"phone_sync": True, "phone_auto_new": True}
+    dm = DownloadManager.__new__(DownloadManager)  # sans file ni fil : seule la decision est testee
+    dm._library, dm._get_config = Lib(), config.get
+    dm._send_to_phone({"format": "mp3", "for_phone": False}, [1, 2])
+    dm._send_to_phone({"format": "mp4", "for_phone": False}, [3])  # video : reste sur le PC
+    config["phone_auto_new"] = False
+    dm._send_to_phone({"format": "mp3", "for_phone": False}, [4])  # case decochee
+    dm._send_to_phone({"format": "mp3", "for_phone": True}, [5])   # demande du telephone : toujours
+    config.update(phone_sync=False, phone_auto_new=True)
+    dm._send_to_phone({"format": "mp3", "for_phone": False}, [6])  # synchro desactivee
+    assert sent == [("track", [1, 2]), ("track", [5])]
