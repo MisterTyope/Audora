@@ -12,6 +12,7 @@ function openTrackMenu(trackId, x, y, ctx = {}) {
     ["play-next", "play-next", "Lire ensuite"],
     ["queue-add", "list-plus", "Ajouter à la file d'attente"],
     t.kind !== "video" ? ["radio", "radio", "Lancer une radio"] : null,
+    t.kind !== "video" && t.artist && t.artist !== "Artiste inconnu" ? ["similar", "sparkle", "Musiques similaires"] : null,
     ["playlist-pick", "plus", "Ajouter à une playlist…"],
     t.kind !== "video" ? ["friend-share", "send", "Envoyer à un ami…"] : null,
     S.phone?.enabled ? ((S.phone.items?.tracks || []).includes(t.id)
@@ -58,6 +59,7 @@ async function runMenuCommand(cmd) {
       toast(`Radio « ${t.title} » : ${t.genre ? `du ${t.genre} ` : ""}dans la même ambiance`);
       break;
     }
+    case "similar": openDeck({ title: `Comme « ${t.title} »`, seed: { artist: t.artist, title: t.title } }); break;
     case "playlist-pick": pickPlaylist([t.id]); break;
     case "friend-share": shareTrack(t.id); break;
     case "phone-send": await phoneToggle("track", [t.id], true); break;

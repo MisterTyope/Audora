@@ -931,6 +931,7 @@ function trackMenu(id, playlistId = null, pindex = null) {
     <button class="item" data-action="play-next" data-track="${id}">${icon("play-next")}Lire ensuite</button>
     <button class="item" data-action="add-queue" data-track="${id}">${icon("list-plus")}Ajouter à la file d'attente</button>
     <button class="item" data-action="radio" data-track="${id}">${icon("radio")}Lancer une radio</button>
+    ${A.suggest && t.artist && t.artist !== "Artiste inconnu" ? `<button class="item" data-action="similar" data-track="${id}">${icon("sparkle")}Musiques similaires</button>` : ""}
     ${t.provisional ? `<p class="note">Téléchargé sur le téléphone. À la prochaine synchro avec le PC, il sera remplacé par sa version en qualité maximale (blancs coupés, pochette, paroles) : tu pourras alors l'ajouter à une playlist ou en faire une sonnerie.</p>`
       : `<button class="item" data-action="open-ringtone" data-track="${id}">${icon("moon")}Créer une sonnerie…</button>
     <button class="item" data-action="pick-playlist" data-track="${id}">${icon("plus")}Ajouter à une playlist…</button>`}
@@ -1889,6 +1890,12 @@ const ACTIONS = {
     closeSheet();
     A.play(JSON.stringify(AudoraMixes.radio(t, S.lib.tracks).map((x) => x.id)), 0, false);
     toast(`Radio « ${t.title} »`);
+  },
+  similar: (el) => {  // cartes de découverte à partir de ce titre (artistes proches, même époque si possible)
+    const t = S.byId.get(+el.dataset.track);
+    if (!t) return;
+    closeSheet();
+    openDeck({ title: `Comme « ${t.title} »`, seed: { artist: t.artist, title: t.title } });
   },
   "shuffle-all": (el) => A.play(JSON.stringify(S.lists[el.dataset.list] || []), 0, true),
   menu: (el) => trackMenu(+el.dataset.track, el.dataset.playlist != null ? +el.dataset.playlist : null, el.dataset.pindex != null ? +el.dataset.pindex : null),
